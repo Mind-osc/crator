@@ -146,16 +146,18 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val dashOffset = if (prefs.dashboardEnabled) 1 else 0
     val pageCount = prefs.homePages + dashOffset
     val pager = rememberPagerState(initialPage = dashOffset) { pageCount }
-    // Καντράν: όσο η σελίδα γυρνάει από/προς το ταμπλό, «κρ» ανά 1/12 της διαδρομής
+    // Καντράν: σε ΚΑΘΕ αλλαγή σελίδας «κρ» ανά 1/12 της διαδρομής (δόνηση)·
+    // ο ήχος κλικ μόνο στη διαδρομή προς/από το ταμπλό
     val ratchet = remember { Ratchet(activity) }
     DisposableEffect(Unit) { onDispose { ratchet.release() } }
-    LaunchedEffect(pager, prefs.dashboardEnabled) {
-        if (!prefs.dashboardEnabled) return@LaunchedEffect
+    LaunchedEffect(pager) {
         var last = Int.MIN_VALUE
         snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { pos ->
-            val step = (pos.coerceIn(0f, 1f) * 12f).toInt()
-            if (last != Int.MIN_VALUE && step != last && (prefs.dashTickHaptic || prefs.dashTickSound))
-                ratchet.tick(prefs.dashTickHaptic, prefs.dashTickSound)
+            val step = kotlin.math.floor(pos * 12f).toInt()
+            if (last != Int.MIN_VALUE && step != last) {
+                val sound = prefs.dashTickSound && prefs.dashboardEnabled && pos < 1f
+                if (prefs.dashTickHaptic || sound) ratchet.tick(prefs.dashTickHaptic, sound)
+            }
             last = step
         }
     }
