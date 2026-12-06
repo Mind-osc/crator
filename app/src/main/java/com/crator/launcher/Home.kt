@@ -146,6 +146,10 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val dashOffset = if (prefs.dashboardEnabled) 1 else 0
     val pageCount = prefs.homePages + dashOffset
     val pager = rememberPagerState(initialPage = dashOffset) { pageCount }
+    // οριζόντια/κάθετα: η αρχική χρησιμοποιεί το αντίστοιχο πλέγμα
+    val landNow = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    androidx.compose.runtime.SideEffect { if (prefs.land != landNow) prefs.land = landNow }
+    LaunchedEffect(prefs.landGrid, prefs.landColsPref, prefs.landRowsPref) { if (prefs.landGrid) prefs.syncLandLayout() }
     // Καντράν: σε ΚΑΘΕ αλλαγή σελίδας «κρ» ανά 1/12 της διαδρομής (δόνηση)·
     // ο ήχος κλικ μόνο στη διαδρομή προς/από το ταμπλό
     val ratchet = remember { Ratchet(activity) }

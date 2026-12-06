@@ -257,8 +257,15 @@ fun ColorPref(title: String, color: Int, onChange: (Int) -> Unit) {
 @Composable
 private fun HomeSection(p: Prefs) {
     Group("Πλέγμα")
-    SliderPref("Στήλες", p.cols, 3..7) { p.cols = it }
-    SliderPref("Γραμμές", p.rows, 3..9) { p.rows = it }
+    SliderPref("Στήλες", p.portCols, 3..7) { p.portCols = it }
+    SliderPref("Γραμμές", p.portRows, 3..9) { p.portRows = it }
+    SwitchPref("Ξεχωριστό πλέγμα στο οριζόντιο", p.landColsPref > 0, "Δική του διάταξη εικονιδίων όταν γυρνάς το κινητό") {
+        if (it) { p.landColsPref = 8; p.landRowsPref = 3 } else { p.landColsPref = 0; p.landRowsPref = 0 }
+    }
+    if (p.landColsPref > 0) {
+        SliderPref("Στήλες οριζόντια", p.landColsPref, 4..12) { p.landColsPref = it }
+        SliderPref("Γραμμές οριζόντια", p.landRowsPref, 2..6) { p.landRowsPref = it }
+    }
     ChoicePref("Ενδιάμεσες γραμμές", listOf(1, 2, 3, 4), p.fine, { when (it) { 1 -> "Όχι"; 2 -> "Μισά"; 3 -> "Τρίτα"; else -> "Τέταρτα" } }) { p.setFineGrid(it) }
     SliderPref("Σελίδες αρχικής", p.homePages, 1..8) { p.homePages = it }
     SwitchPref("Δείκτης σελίδων", p.pageIndicator) { p.pageIndicator = it }

@@ -235,3 +235,33 @@ fun Prefs.applyReflow(page: Int, moves: Map<Int, Int>, insertAt: Int, item: Stri
     pm[insertAt] = item
     setPage(page, pm)
 }
+
+/**
+ * Οριζόντιο πλέγμα: κρατάει δική του διάταξη. Όταν μπαίνεις σε οριζόντια, ό,τι λείπει από το κάθετο
+ * μπαίνει σε αναλογική θέση (ή στην κοντινότερη ελεύθερη) και ό,τι αφαιρέθηκε από το κάθετο φεύγει.
+ */
+fun Prefs.syncLandLayout() {
+    if (!landGrid) return
+    val f = fine.coerceIn(1, 4)
+    val pc = portCols.coerceAtLeast(1); val pr = (portRows * f + (f - 1)).coerceAtLeast(1)
+    val lc = cols; val lr = gridRows
+    val portAll = portPages.flatMap { it.values }.toSet()
+    // καθάρισμα όσων δεν υπάρχουν πια
+    val cleaned = landPages.map { m -> m.filterValues { it in portAll } }
+    if (cleaned != landPages) landPages = cleaned
+    val have = landPages.flatMap { it.values }.toSet()
+    portPages.forEachIndexed { page, m ->
+        m.forEach { (anchor, item) ->
+            if (item in have) return@forEach
+            val (sx0, sy0) = spanOf(item)
+            val sx = sx0.coerceIn(1, lc); val sy = sy0.coerceIn(1, lr)
+            val r = anchor / pc; val c = anchor % pc
+            val nr = (r * lr / pr).coerceIn(0, lr - sy)
+            val nc = (kotlin.math.round(c * (lc - 1).toFloat() / (pc - 1).coerceAtLeast(1))).toInt().coerceIn(0, lc - sx)
+            val it2 = if (Item.isSized(item)) Item.resized(item, sx, sy) else item
+            val a = nr * lc + nc
+            val spot = if (fits(page, a, sx, sy)) a else nearestFit(page, nr, nc, sx, sy, null) ?: findSpot(page, sx, sy)
+            if (spot != null) setHome(page, spot, it2)
+        }
+    }
+}

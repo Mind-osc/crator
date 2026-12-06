@@ -80,8 +80,21 @@ class Prefs(private val context: Context) {
     }
 
     // ---------- Αρχική ----------
-    var cols by int("cols", 4)
-    var rows by int("rows", 5)
+    // Πλέγμα: κάθετο, και προαιρετικά δικό του οριζόντιο (με δική του διάταξη εικονιδίων)
+    var portCols by int("cols", 4)
+    var portRows by int("rows", 5)
+    /** 0 = ίδιο με το κάθετο */
+    var landColsPref by int("land_cols", 0)
+    var landRowsPref by int("land_rows", 0)
+    /** τρέχει σε οριζόντια (το ορίζει η αρχική οθόνη) */
+    var land by androidx.compose.runtime.mutableStateOf(false)
+    val landGrid: Boolean get() = land && landColsPref > 0 && landRowsPref > 0
+    var cols: Int
+        get() = if (landGrid) landColsPref else portCols
+        set(v) { if (landGrid) landColsPref = v else portCols = v }
+    var rows: Int
+        get() = if (landGrid) landRowsPref else portRows
+        set(v) { if (landGrid) landRowsPref = v else portRows = v }
     /** Ενδιάμεσες γραμμές: 1 = κανονικό πλέγμα, 2 = μισά, 3 = τρίτα */
     var fine by int("fine", 1)
     /** Πόσες λεπτές γραμμές πιάνει ένα εικονίδιο (υπολογίζεται από το μέγεθος της οθόνης) */
@@ -159,7 +172,11 @@ class Prefs(private val context: Context) {
     // ---------- Διάταξη ----------
     var firstRun by bool("first_run", true)
     var dock by PrefState(loadList("dock")) { saveList("dock", it) }
-    var pages by PrefState(loadPages()) { savePages(it) }
+    var portPages by PrefState(loadPages("pages")) { savePages("pages", it) }
+    var landPages by PrefState(loadPages("pages_land")) { savePages("pages_land", it) }
+    var pages: List<Map<Int, String>>
+        get() = if (landGrid) landPages else portPages
+        set(v) { if (landGrid) landPages = v else portPages = v }
     var hidden by PrefState(loadList("hidden").toSet()) { saveList("hidden", it.toList()) }
     var labels by PrefState(loadMap("labels_map")) { saveMap("labels_map", it) }
     var iconOverrides by PrefState(loadMap("icon_over")) { saveMap("icon_over", it) }
@@ -261,18 +278,18 @@ class Prefs(private val context: Context) {
 
     private fun saveMap(k: String, v: Map<String, String>) = sp.edit().putString(k, JSONObject(v).toString()).apply()
 
-    private fun loadPages(): List<Map<Int, String>> = runCatching {
-        val a = JSONArray(sp.getString("pages", "[]"))
+    private fun loadPages(key: String): List<Map<Int, String>> = runCatching {
+        val a = JSONArray(sp.getString(key, "[]"))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
             o.keys().asSequence().associate { it.toInt() to o.getString(it) }
         }
     }.getOrDefault(emptyList())
 
-    private fun savePages(v: List<Map<Int, String>>) {
+    private fun savePages(key: String, v: List<Map<Int, String>>) {
         val a = JSONArray()
         v.forEach { m -> a.put(JSONObject().apply { m.forEach { (c, k) -> put(c.toString(), k) } }) }
-        sp.edit().putString("pages", a.toString()).apply()
+        sp.edit().putString(key, a.toString()).apply()
     }
 
     // ---------- Backup ----------
