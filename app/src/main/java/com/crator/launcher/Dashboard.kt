@@ -462,48 +462,63 @@ fun Dashboard(
             // ο πίνακας: ίδιο κενό γύρω-γύρω (πάνω = πλάγια)
             val w = fullW - padPx * 2; val h = fullH - padPx * 2
             if (w > 0 && h > 0 && (rows.isNotEmpty() || hasClock)) {
-                // σταθερά ύψη (κάρτα ~100dp, κουμπιά ~70dp)· αν δεν χωράνε, μικραίνουν αναλογικά
-                // το ρολόι στέκεται πάνω από τον πίνακα, χωρίς φόντο (φαίνεται η ταπετσαρία)
-                val clockPx = if (hasClock) (clockDp * dDash).toInt() else 0
-                val want = (if (hasClock) listOf(clockPx) else emptyList()) + rows.map { if (isButton(it[0])) btnRowPx else if (prefs.cardSpanOf(it[0]) == CardSpan.Big) cardRowPx * 2 + gapPx else cardRowPx }
-                val gaps = gapPx * (want.size - 1).coerceAtLeast(0)
-                val total = want.sum() + gaps
-                val k = if (total > h) (h - gaps).toFloat() / want.sum() else 1f
-                val used = (want.sum() * k).toInt() + gaps
-                val free = (h - used).coerceAtLeast(0)
-                val lift = liftPx.toInt().coerceIn(0, free)
-                var y = padPx + free - lift
-                if (hasClock) {
-                    val ch = (clockPx * k).toInt()
-                    m["clock"] = androidx.compose.ui.unit.IntRect(padPx, y, padPx + w, y + ch)
-                    y += ch + gapPx
-                }
-                board = if (rows.isEmpty()) androidx.compose.ui.unit.IntRect.Zero
-                    else androidx.compose.ui.unit.IntRect(0, y - padPx, fullW, fullH - lift)
-                val btnW = (w - pillPadPx * 2) / 5
-                val rowWant = if (hasClock) want.drop(1) else want
-                rows.forEachIndexed { r, row ->
-                    val rh = (rowWant[r] * k).toInt()
-                    if (isButton(row[0])) {
-                        // κάψουλα όσο χρειάζεται, στο κέντρο· στενεύει όταν βγάζεις κουμπί
-                        val pillW = row.size * btnW + pillPadPx * 2
-                        val x0 = padPx + (w - pillW) / 2
-                        capsules += androidx.compose.ui.unit.IntRect(x0, y, x0 + pillW, y + rh)
-                        row.forEachIndexed { c, id ->
-                            val x = x0 + pillPadPx + c * btnW
-                            m[id] = androidx.compose.ui.unit.IntRect(x, y, x + btnW, y + rh)
-                        }
-                    } else if (prefs.cardSpanOf(row[0]) != CardSpan.Half) {
-                        m[row[0]] = androidx.compose.ui.unit.IntRect(padPx, y, padPx + w, y + rh)
-                    } else {
-                        val cw = (w - gapPx) / 2
-                        row.forEachIndexed { c, id ->
-                            val x = padPx + c * (cw + gapPx)
-                            m[id] = androidx.compose.ui.unit.IntRect(x, y, x + cw, y + rh)
-                        }
+                // Μία «στήλη» πίνακα: σταθερά ύψη (κάρτα ~100dp, κουμπιά ~70dp)· αν δεν χωράνε, μικραίνουν αναλογικά.
+                // Επιστρέφει πού αρχίζει ο πίνακας (κάτω από το ρολόι).
+                fun column(cr: List<List<String>>, clock: Boolean, cx: Int, cw0: Int): Int {
+                    val clockPx = if (clock) (clockDp * dDash).toInt() else 0
+                    val want = (if (clock) listOf(clockPx) else emptyList()) + cr.map { if (isButton(it[0])) btnRowPx else if (prefs.cardSpanOf(it[0]) == CardSpan.Big) cardRowPx * 2 + gapPx else cardRowPx }
+                    val gaps = gapPx * (want.size - 1).coerceAtLeast(0)
+                    val total = want.sum() + gaps
+                    val k = if (total > h && want.sum() > 0) (h - gaps).toFloat() / want.sum() else 1f
+                    val used = (want.sum() * k).toInt() + gaps
+                    val free = (h - used).coerceAtLeast(0)
+                    val lift = liftPx.toInt().coerceIn(0, free)
+                    var y = padPx + free - lift
+                    if (clock) {
+                        val chh = (clockPx * k).toInt()
+                        m["clock"] = androidx.compose.ui.unit.IntRect(cx, y, cx + cw0, y + chh)
+                        y += chh + gapPx
                     }
-                    y += rh + gapPx
+                    val top = y
+                    val btnW = (cw0 - pillPadPx * 2) / 5
+                    val rowWant = if (clock) want.drop(1) else want
+                    cr.forEachIndexed { r, row ->
+                        val rh = (rowWant[r] * k).toInt()
+                        if (isButton(row[0])) {
+                            // κάψουλα όσο χρειάζεται, στο κέντρο· στενεύει όταν βγάζεις κουμπί
+                            val pillW = row.size * btnW + pillPadPx * 2
+                            val x0 = cx + (cw0 - pillW) / 2
+                            capsules += androidx.compose.ui.unit.IntRect(x0, y, x0 + pillW, y + rh)
+                            row.forEachIndexed { c, id ->
+                                val x = x0 + pillPadPx + c * btnW
+                                m[id] = androidx.compose.ui.unit.IntRect(x, y, x + btnW, y + rh)
+                            }
+                        } else if (prefs.cardSpanOf(row[0]) != CardSpan.Half) {
+                            m[row[0]] = androidx.compose.ui.unit.IntRect(cx, y, cx + cw0, y + rh)
+                        } else {
+                            val hw = (cw0 - gapPx) / 2
+                            row.forEachIndexed { c, id ->
+                                val x = cx + c * (hw + gapPx)
+                                m[id] = androidx.compose.ui.unit.IntRect(x, y, x + hw, y + rh)
+                            }
+                        }
+                        y += rh + gapPx
+                    }
+                    return top
                 }
+                val landscape = fullW > fullH
+                val cardRows = rows.filter { !isButton(it[0]) }
+                val btnRows = rows.filter { isButton(it[0]) }
+                val top = if (landscape && cardRows.isNotEmpty() && btnRows.isNotEmpty()) {
+                    // Οριζόντια: κάρτες αριστερά, ρολόι + κουμπιά δεξιά, δίπλα-δίπλα σε έναν πίνακα
+                    val colW = (w - gapPx) / 2
+                    val t1 = column(cardRows, false, padPx, colW)
+                    val t2 = column(btnRows, hasClock, padPx + colW + gapPx, colW)
+                    minOf(t1, t2)
+                } else column(rows, hasClock, padPx, w)
+                val bottom = m.filterKeys { it != "clock" }.values.maxOfOrNull { it.bottom } ?: top
+                board = if (rows.isEmpty()) androidx.compose.ui.unit.IntRect.Zero
+                    else androidx.compose.ui.unit.IntRect(0, top - padPx, fullW, bottom + padPx)
             }
             m
         }
