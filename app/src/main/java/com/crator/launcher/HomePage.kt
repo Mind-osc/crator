@@ -169,7 +169,7 @@ internal fun HomePage(
             val span = if (prefs.fine <= 1) 1 else kotlin.math.round(needH / ch).toInt().coerceIn(1, prefs.fine)
             androidx.compose.runtime.SideEffect { if (prefs.appSpanY != span) prefs.appSpanY = span }
             // οριζόντια το κελί είναι χαμηλό: το εικονίδιο μικραίνει ώστε να μην πατάει πάνω στο διπλανό
-            val fitIcon = if (prefs.fine > 1 && !prefs.showLabels) (if (maxWidth > maxHeight) minOf(baseIcon, ch * prefs.fine - 6.dp) else baseIcon).coerceAtLeast(24.dp)
+            val fitIcon = if (prefs.fine > 1 && !prefs.showLabels) (if (maxWidth > maxHeight) minOf(baseIcon, ch * prefs.fine * 1.45f) else baseIcon).coerceAtLeast(24.dp)
                 else minOf(prefs.iconSize.dp, ch * span - labelH - (if (prefs.fine > 1) 4.dp else 10.dp), cw - 10.dp).coerceAtLeast(24.dp)
             // ενδιάμεσες γραμμές: τελείες-οδηγοί όσο σέρνεις
             if (prefs.fine > 1 && drag.active && drag.moved && drag.currentPage == index) {
