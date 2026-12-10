@@ -146,6 +146,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -407,10 +408,7 @@ fun Dashboard(
         // σταθερό ύψος: όταν εμφανίζονται τα κουμπιά, ο πίνακας ΔΕΝ μετακινείται (αλλιώς το σηκωμένο κομμάτι «πηδάει»)
         Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             // κουμπί edit: πάντα εκεί, μένεις σε επεξεργασία μέχρι να πατήσεις ✓
-            if (!editMode) Box(
-                Modifier.size(36.dp).smokedGlass(CircleShape, alpha = 0.45f).clickable { editMode = true },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Edit, "Επεξεργασία", tint = Smoke.pearl, modifier = Modifier.size(18.dp)) }
+            // χωρίς μολυβάκι: στην επεξεργασία μπαίνεις με παρατεταμένο πάτημα σε κάρτα
             androidx.compose.animation.AnimatedVisibility(
                 editMode,
                 enter = androidx.compose.animation.scaleIn(Motion.pop(Motion.sheet)) + androidx.compose.animation.fadeIn(),
@@ -449,6 +447,10 @@ fun Dashboard(
         val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
         val capsules = mutableListOf<androidx.compose.ui.unit.IntRect>()
         val cardRowPx = with(LocalDensity.current) { 100.dp.roundToPx() }
+        // ήχος/φωτισμός πάντα μαζεμένα· η μουσική μαζεύεται όταν δεν παίζει τίποτα
+        val mediaFeed by MediaFeed.get(ctx).collectAsStateWithLifecycle(Feed.Loading)
+        val mediaIdle = (mediaFeed as? Feed.Ready<*>)?.value == null
+        val compactIds = buildSet { add("volume"); add("brightness"); if (mediaIdle) add("media") }
         val btnRowPx = with(LocalDensity.current) { 58.dp.roundToPx() }
         val padPx = with(LocalDensity.current) { 10.dp.roundToPx() }
         val pillPadPx = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -466,7 +468,12 @@ fun Dashboard(
                 // Επιστρέφει πού αρχίζει ο πίνακας (κάτω από το ρολόι).
                 fun column(cr: List<List<String>>, clock: Boolean, cx: Int, cw0: Int): Int {
                     val clockPx = if (clock) (clockDp * dDash).toInt() else 0
-                    val want = (if (clock) listOf(clockPx) else emptyList()) + cr.map { if (isButton(it[0])) btnRowPx else if (prefs.cardSpanOf(it[0]) == CardSpan.Big) cardRowPx * 2 + gapPx else cardRowPx }
+                    val want = (if (clock) listOf(clockPx) else emptyList()) + cr.map {
+                        if (isButton(it[0])) btnRowPx
+                        else if (prefs.cardSpanOf(it[0]) == CardSpan.Big) cardRowPx * 2 + gapPx
+                        else if (it.all { id -> id in compactIds }) (cardRowPx * 0.62f).toInt() // μαζεμένες κάρτες
+                        else cardRowPx
+                    }
                     val gaps = gapPx * (want.size - 1).coerceAtLeast(0)
                     val total = want.sum() + gaps
                     val k = if (total > h && want.sum() > 0) (h - gaps).toFloat() / want.sum() else 1f

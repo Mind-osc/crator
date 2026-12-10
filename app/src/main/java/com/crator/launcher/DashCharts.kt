@@ -234,10 +234,11 @@ fun FitToHeight(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 // ---------------- Στυλ «Live Activity» ----------------
 
 internal object Live {
-    val cpu = listOf(Color(0xFF7C5CFF), Color(0xFFFF4FA3))
-    val ram = listOf(Color(0xFF34E0C6), Color(0xFF1FB6D9))
-    val storage = listOf(Color(0xFF4DA3FF), Color(0xFF8FD0FF))
-    val net = listOf(Color(0xFFFF5FA2), Color(0xFFFF8CC6))
+    // ανάλογη παλέτα (βιολετί → μπλε → κυανό → τιρκουάζ): ταιριάζουν μεταξύ τους, ήρεμα
+    val cpu = listOf(Color(0xFF8B7CFF), Color(0xFFB4A6FF))
+    val ram = listOf(Color(0xFF5B8CFF), Color(0xFF93B4FF))
+    val storage = listOf(Color(0xFF3FC2E6), Color(0xFF8EDDF2))
+    val net = listOf(Color(0xFF34D3A8), Color(0xFF8DEBCF))
     val battery = listOf(Color(0xFFE6E04A), Color(0xFFB9F35A))
     val thermal = listOf(Color(0xFFFF8A3D), Color(0xFFFF3B30))
 }
@@ -250,7 +251,7 @@ internal fun LiveCard(modifier: Modifier = Modifier, content: @Composable androi
         modifier.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .then(if (Glass.enabled) Modifier.liquidGlass(shape) else Modifier.background(Color.Black).border(0.6.dp, Color.White.copy(alpha = 0.06f), shape))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(12.dp), // ίδιο κενό από όλες τις πλευρές (ισομετρικό)
         content = content
     )
 }

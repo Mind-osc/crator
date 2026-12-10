@@ -721,7 +721,7 @@ private fun LevelCard(label: String, level: Float, colors: List<Color>, mod: Mod
     androidx.compose.runtime.LaunchedEffect(hold) { if (hold != null) { delay(900); hold = null } }
     val f = (touch ?: hold ?: level).coerceIn(0f, 1f)
     LiveCard(mod) {
-        Axis("0", "50", "100")
+        // μαζεμένο: χωρίς κλίμακα 0/50/100
         EspressoRuler(
             f, colors,
             Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)
