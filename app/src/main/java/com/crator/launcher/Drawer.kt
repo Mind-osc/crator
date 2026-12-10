@@ -489,20 +489,25 @@ private fun Modifier.topCurveFade(radius: androidx.compose.ui.unit.Dp = 26.dp, f
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val r = radius.toPx().coerceAtMost(size.width / 2f); val f = fade.toPx().coerceAtMost(r)
+        val r = radius.toPx().coerceAtMost(size.width / 2f).coerceAtMost(size.height / 2f)
+        val f = fade.toPx().coerceAtMost(r)
         val dstIn = androidx.compose.ui.graphics.BlendMode.DstIn
-        // μέση: κάθετο σβήσιμο
-        drawRect(
-            Brush.verticalGradient(0f to Color.Transparent, f / r to Color.Black, 1f to Color.Black, startY = 0f, endY = r),
-            topLeft = androidx.compose.ui.geometry.Offset(r, 0f), size = androidx.compose.ui.geometry.Size(size.width - 2 * r, r), blendMode = dstIn
-        )
-        // γωνίες: σβήσιμο σε τόξο (απόσταση από την καμπύλη)
         val stops = arrayOf(0f to Color.Black, ((r - f) / r).coerceAtLeast(0f) to Color.Black, 1f to Color.Transparent)
-        for (cx in floatArrayOf(r, size.width - r)) {
-            val left = if (cx < size.width / 2) 0f else size.width - r
+        // ίδιο σβήσιμο πάνω ΚΑΙ κάτω (καθρέφτης): μέση κάθετα, γωνίες σε τόξο
+        for (bottom in booleanArrayOf(false, true)) {
+            val y0 = if (bottom) size.height - r else 0f
             drawRect(
-                Brush.radialGradient(*stops, center = androidx.compose.ui.geometry.Offset(cx, r), radius = r),
-                topLeft = androidx.compose.ui.geometry.Offset(left, 0f), size = androidx.compose.ui.geometry.Size(r, r), blendMode = dstIn
+                if (bottom) Brush.verticalGradient(0f to Color.Black, 1f - f / r to Color.Black, 1f to Color.Transparent, startY = y0, endY = size.height)
+                else Brush.verticalGradient(0f to Color.Transparent, f / r to Color.Black, 1f to Color.Black, startY = 0f, endY = r),
+                topLeft = androidx.compose.ui.geometry.Offset(r, y0), size = androidx.compose.ui.geometry.Size(size.width - 2 * r, r), blendMode = dstIn
             )
+            val cy = if (bottom) size.height - r else r
+            for (cx in floatArrayOf(r, size.width - r)) {
+                val left = if (cx < size.width / 2) 0f else size.width - r
+                drawRect(
+                    Brush.radialGradient(*stops, center = androidx.compose.ui.geometry.Offset(cx, cy), radius = r),
+                    topLeft = androidx.compose.ui.geometry.Offset(left, y0), size = androidx.compose.ui.geometry.Size(r, r), blendMode = dstIn
+                )
+            }
         }
     }
