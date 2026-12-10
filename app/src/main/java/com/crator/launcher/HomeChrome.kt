@@ -289,7 +289,10 @@ class DockTabShape(
     override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
         val w = size.width; val hh = size.height
         val th = tabH.coerceAtMost(hh / 2f)
-        val tw = tabW(w).coerceIn(2 * tabR, w - 2 * bodyR - 2 * reach)
+        // προσοχή: coerceIn πετάει εξαίρεση αν min > max (π.χ. στο πρώτο μέτρημα με πλάτος 0)
+        val twMin = 2 * tabR; val twMax = maxOf(twMin, w - 2 * bodyR - 2 * reach)
+        if (w <= twMin || hh <= 0f) return androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, hh))
+        val tw = tabW(w).coerceIn(twMin, twMax)
         val x0 = (w - tw) / 2f; val x1 = x0 + tw
         val R = bodyR.coerceAtMost((hh - th) / 2f)
         val rt = tabR.coerceAtMost(th)
