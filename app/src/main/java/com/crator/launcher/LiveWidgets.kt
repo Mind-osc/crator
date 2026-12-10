@@ -805,7 +805,7 @@ fun SystemCard(stats: SysStats, mod: Modifier, onStorage: () -> Unit) {
 
 @Composable
 private fun SysLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, f: Float, value: String, colors: List<Color>, modifier: Modifier = Modifier) {
-    val v by androidx.compose.animation.core.animateFloatAsState(f.coerceIn(0f, 1f), Motion.soft(), label = "sys")
+    val v by androidx.compose.animation.core.animateFloatAsState(f.coerceIn(0f, 1f), androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 28f), label = "sys") // αργό, χωρίς σκαλοπάτια: κυλάει live
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = colors[0], modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(7.dp))
