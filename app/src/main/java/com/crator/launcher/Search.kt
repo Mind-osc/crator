@@ -233,24 +233,27 @@ fun SearchScreen(
             enter = androidx.compose.animation.fadeIn(Motion.lively(Motion.sheet)) + androidx.compose.animation.expandVertically(Motion.lively(Motion.sheet)),
             exit = androidx.compose.animation.fadeOut(Motion.snappy(Motion.sheet)) + androidx.compose.animation.shrinkVertically(Motion.snappy(Motion.sheet))
         ) {
-            Column(
-                Modifier.padding(horizontal = 14.dp).fillMaxWidth()
-                    .smokedGlass(RoundedCornerShape(28.dp), alpha = prefs.drawerOpacity / 100f, tint = Color(prefs.drawerColor))
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-            ) {
-                Title("Πρόσφατες")
-                Row(Modifier.fillMaxWidth()) {
-                    recent.forEach { a ->
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                                .combinedClickable(onClick = { onLaunch(a, null) }, onLongClick = { onLong(a) })
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            AppIcon(a, 46.dp, prefs)
-                            Spacer(Modifier.height(5.dp))
-                            Text(a.label, color = Smoke.pearl, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+            // μαζεμένο: όσο πιάνουν τα εικονίδια, στο κέντρο· ο τίτλος μέσα από την καμπύλη
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.padding(horizontal = 14.dp)
+                        .smokedGlass(RoundedCornerShape(24.dp), alpha = prefs.drawerOpacity / 100f, tint = Color(prefs.drawerColor))
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
+                ) {
+                    Text("Πρόσφατες", color = Smoke.mist, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+                    Row {
+                        recent.forEach { a ->
+                            Column(
+                                Modifier.width(62.dp).clip(RoundedCornerShape(14.dp))
+                                    .combinedClickable(onClick = { onLaunch(a, null) }, onLongClick = { onLong(a) })
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                AppIcon(a, 38.dp, prefs)
+                                Spacer(Modifier.height(4.dp))
+                                Text(a.label, color = Smoke.pearl, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+                            }
                         }
                     }
                 }
