@@ -450,7 +450,7 @@ fun Dashboard(
         // ήχος/φωτισμός πάντα μαζεμένα· η μουσική μαζεύεται όταν δεν παίζει τίποτα
         val mediaFeed by MediaFeed.get(ctx).collectAsStateWithLifecycle(Feed.Loading)
         val mediaIdle = (mediaFeed as? Feed.Ready<*>)?.value == null
-        val compactIds = buildSet { add("volume"); add("brightness"); if (mediaIdle) add("media") }
+        val compactIds = buildSet<String> { add("volume"); add("brightness"); if (mediaIdle) add("media") }
         val btnRowPx = with(LocalDensity.current) { 58.dp.roundToPx() }
         val padPx = with(LocalDensity.current) { 10.dp.roundToPx() }
         val pillPadPx = with(LocalDensity.current) { 8.dp.roundToPx() }

@@ -56,6 +56,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -151,18 +153,21 @@ internal fun Dock(
         else if (glassDock && style != DockStyle.Island) Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth()
         else outer0
     val dens = androidx.compose.ui.platform.LocalDensity.current
-    val bodyR = size * 0.3f + g
+    // το φόντο ακολουθεί το σχήμα των εικονιδίων: κύκλοι → ημικύκλια, τετράγωνα → στρογγυλεμένο τετράγωνο
+    val round = prefs.iconShape == IconShape.Circle
+    val bodyR = if (round) size / 2 + g else size * 0.3f + g
+    val btn = 34.dp // μικρά κουμπιά στην καρτέλα: αναζήτηση + φακός
     val shape: androidx.compose.ui.graphics.Shape = when {
         // η αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα, με κενό g ολόγυρα
         iso && inDock -> with(dens) {
-            val pillH = searchPillH(prefs).toPx()
+            val b = btn.toPx()
             val gp = g.toPx()
             DockTabShape(
-                tabW = { w -> w * 0.5f + 2 * gp },
-                tabH = gp + pillH,
+                tabW = { _ -> 2 * b + 3 * gp },
+                tabH = gp + b,
                 bodyR = bodyR.toPx(),
-                tabR = pillH / 2f + gp,
-                reach = 2 * gp
+                tabR = (if (round) b / 2f else b * 0.3f) + gp,
+                reach = 3 * gp
             )
         }
         iso -> RoundedCornerShape(bodyR)
@@ -178,7 +183,7 @@ internal fun Dock(
             .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
         else -> Modifier.background(bgColor, shape)
     }
-    val shadow = if (glassDock) Modifier.shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+    val shadow = if (glassDock) Modifier // γυαλί: χωρίς σκιά (το σχήμα-καρτέλα άφηνε σκιά που «έμενε»)
         else if ((prefs.dockShadow || style == DockStyle.Smoke) && style != DockStyle.Minimal && style != DockStyle.Arc) Modifier.shadow(20.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier
     val hot = drag.active && drag.moved && drag.target() is DropTarget.DockAt
     val dockScale by androidx.compose.animation.core.animateFloatAsState(if (hot) 1.03f else 1f, Motion.pop(), label = "dockHot")
@@ -203,7 +208,29 @@ internal fun Dock(
                 .then(if (hot) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), shape) else Modifier)
                 .then(if (iso) Modifier.padding(top = if (inDock) g else g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
         ) {
-            if (inDock) SearchPill(prefs, if (iso) Modifier.padding(bottom = g - 2.dp) else Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
+            if (inDock && iso) {
+                // μόνο εικονίδια: αναζήτηση + φακός, κενό g ανάμεσα και ολόγυρα
+                val ctxT = androidx.compose.ui.platform.LocalContext.current
+                val torchOn by DashHooks.torch
+                val bshape = if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(btn * 0.3f)
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = g - 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(g, Alignment.CenterHorizontally)
+                ) {
+                    Box(Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable(onClick = onSearch), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(17.dp))
+                    }
+                    Box(
+                        Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                            "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            } else if (inDock) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
             if (items.isEmpty()) {
                 Text("Σύρε εδώ εφαρμογές για το dock", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             } else if (style == DockStyle.Carousel) {
