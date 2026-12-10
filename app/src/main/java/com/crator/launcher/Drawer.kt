@@ -321,26 +321,26 @@ fun AppDrawer(
                             Modifier.fillMaxWidth().drawBehind {
                                 if (tab <= 0.01f) return@drawBehind
                                 val c = Color.White.copy(alpha = 0.09f * tab)
-                                val inset = 2.dp.toPx()
-                                val l = inset; val r = size.width - inset
-                                val top = 0f; val bottom = size.height + 2.dp.toPx() + 0.5f
-                                val rad = 22.dp.toPx()
+                                // η καρτέλα αγκαλιάζει τον κύκλο του φακέλου και «χύνεται» με φαρδιές καμπύλες στο τετράγωνο
+                                val cx = size.width / 2f
+                                val iconR = prefs.drawerIconSize.dp.toPx() / 2f
+                                val cy = 4.dp.toPx() + iconR
+                                val rr = (iconR + 7.dp.toPx()).coerceAtMost(cx - 1f)
+                                val bottom = size.height + 2.dp.toPx() + 0.5f
+                                val flare = 26.dp.toPx()
+                                val lx = if (col == 0) 2.dp.toPx() else (cx - rr - flare)
+                                val rx = if (lastCol) size.width - 2.dp.toPx() else (cx + rr + flare)
                                 val p = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(l, bottom); lineTo(l, top + rad)
-                                    quadraticBezierTo(l, top, l + rad, top)
-                                    lineTo(r - rad, top); quadraticBezierTo(r, top, r, top + rad)
-                                    lineTo(r, bottom); close()
+                                    moveTo(lx, bottom)
+                                    // αριστερά: από το τετράγωνο ανεβαίνει μαλακά ως την εφαπτομένη του κύκλου
+                                    cubicTo(cx - rr, bottom, cx - rr, bottom - (bottom - cy) * 0.35f, cx - rr, cy)
+                                    // πάνω: ακριβώς ο κύκλος
+                                    arcTo(androidx.compose.ui.geometry.Rect(cx - rr, cy - rr, cx + rr, cy + rr), 180f, 180f, false)
+                                    // δεξιά: συμμετρικά
+                                    cubicTo(cx + rr, bottom - (bottom - cy) * 0.35f, cx + rr, bottom, rx, bottom)
+                                    close()
                                 }
                                 drawPath(p, c)
-                                val f = 14.dp.toPx(); val k = 0.552f * f
-                                if (col != 0) drawPath(androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(l, bottom); lineTo(l, bottom - f)
-                                    cubicTo(l, bottom - f + k, l - f + k, bottom, l - f, bottom); close()
-                                }, c)
-                                if (!lastCol) drawPath(androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(r, bottom); lineTo(r, bottom - f)
-                                    cubicTo(r, bottom - f + k, r + f - k, bottom, r + f, bottom); close()
-                                }, c)
                             },
                             contentAlignment = Alignment.TopCenter
                         ) {

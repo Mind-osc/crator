@@ -239,6 +239,8 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     }
     // Συρτάρι «διαδραστικό» (σαν Nova): η πρόοδος 0..1 ακολουθεί το δάχτυλο
     val drawerP = remember { androidx.compose.animation.core.Animatable(0f) }
+    // το γυαλί του συρταριού ακολουθεί το άνοιγμα καρέ-καρέ
+    LaunchedEffect(Unit) { snapshotFlow { drawerP.value }.collect { if (Glass.enabled) Glass.motion++ } }
     var drawerDragging by remember { mutableStateOf(false) }
     var drawerReleasing by remember { mutableStateOf(false) }
     // απόσταση που διανύει το δάχτυλο για 0→1: το συρτάρι κινείται ακριβώς όσο το δάχτυλο (1:1)

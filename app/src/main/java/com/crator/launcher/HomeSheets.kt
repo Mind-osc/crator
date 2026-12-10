@@ -137,7 +137,9 @@ internal fun Dock(
         DockStyle.Island -> Modifier.padding(bottom = prefs.dockMargin.dp).wrapContentWidth()
         else -> Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).fillMaxWidth()
     }
-    val bg = when (style) {
+    val glassDock = Glass.enabled && style != DockStyle.Arc
+    val bg = if (glassDock) Modifier.clip(shape).liquidGlass(shape, Color(prefs.dockColor)) // Liquid glass μπάρα κάτω
+    else when (style) {
         DockStyle.Minimal, DockStyle.Arc -> Modifier
         DockStyle.Smoke -> Modifier.smokedGlass(shape, alpha = prefs.dockOpacity / 100f + 0.1f, tint = Color(prefs.dockColor))
         DockStyle.Glass -> Modifier
@@ -145,7 +147,8 @@ internal fun Dock(
             .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
         else -> Modifier.background(bgColor, shape)
     }
-    val shadow = if ((prefs.dockShadow || style == DockStyle.Smoke) && style != DockStyle.Minimal && style != DockStyle.Arc) Modifier.shadow(20.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier
+    val shadow = if (glassDock) Modifier.shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+        else if ((prefs.dockShadow || style == DockStyle.Smoke) && style != DockStyle.Minimal && style != DockStyle.Arc) Modifier.shadow(20.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier
     val hot = drag.active && drag.moved && drag.target() is DropTarget.DockAt
     val dockScale by androidx.compose.animation.core.animateFloatAsState(if (hot) 1.03f else 1f, Motion.pop(), label = "dockHot")
 
