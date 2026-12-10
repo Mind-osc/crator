@@ -77,6 +77,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.flow.collectLatest
@@ -147,6 +149,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val dashOffset = if (prefs.dashboardEnabled) 1 else 0
     val pageCount = prefs.homePages + dashOffset
     val pager = rememberPagerState(initialPage = dashOffset) { pageCount }
+    val pagerCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     // οριζόντια/κάθετα: η αρχική χρησιμοποιεί το αντίστοιχο πλέγμα
     val landNow = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     androidx.compose.runtime.SideEffect { if (prefs.land != landNow) prefs.land = landNow }
@@ -586,13 +589,23 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
             if (prefs.searchPos == SearchPos.Top && !onDashboard) SearchPill(prefs, Modifier.padding(16.dp, 8.dp), onVoice = { startVoice() }) { openSearch() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             HorizontalPager(
-                state = pager, modifier = Modifier.fillMaxSize(), userScrollEnabled = !drag.active && !DashHooks.editing.value,
+                state = pager, modifier = Modifier.fillMaxSize().onPlaced { pagerCoords[0] = it }, userScrollEnabled = !drag.active && !DashHooks.editing.value,
                 flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
                     state = pager,
                     snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 400f * Motion.speed * Motion.page * Motion.speed * Motion.page)
                 )
             ) { page ->
-                Box(Modifier.fillMaxSize().pageEffect(pager, page, prefs.pageEffect)) {
+                val pageCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                val frame = remember(page) {
+                    GlassFrame({ pageCoords[0] }) {
+                        val pc = pagerCoords[0]?.takeIf { it.isAttached }
+                        val base = pc?.positionInWindow() ?: Offset.Zero
+                        val w = pc?.size?.width?.toFloat() ?: 0f
+                        Offset(base.x + (page - (pager.currentPage + pager.currentPageOffsetFraction)) * w, base.y)
+                    }
+                }
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlassFrame provides frame) {
+                Box(Modifier.fillMaxSize().pageEffect(pager, page, prefs.pageEffect).onPlaced { pageCoords[0] = it }) {
                     if (prefs.dashboardEnabled && page == 0) {
                         Dashboard(
                             stats, prefs, repo,
@@ -628,6 +641,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                             }
                         )
                     }
+                }
                 }
             }
             // Κάτω μπάρα (τελείες, αναζήτηση, dock): γλιστράει έξω όσο πηγαίνεις στο ταμπλό

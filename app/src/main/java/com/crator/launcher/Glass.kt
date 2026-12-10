@@ -234,10 +234,19 @@ half4 main(float2 xy) {
 """
 }
 
+/**
+ * Πλαίσιο σελίδας: μέσα σε μια σελίδα που περιστρέφεται/ζουμάρει (εφέ αλλαγής σελίδας) η θέση στο παράθυρο
+ * «τρελαίνεται» και το γυαλί έδειχνε μαύρες λάμψεις. Μετράμε λοιπόν τη θέση ΜΕΣΑ στη σελίδα (χωρίς το εφέ)
+ * και προσθέτουμε μόνο την οριζόντια μετατόπιση της σελίδας.
+ */
+class GlassFrame(val coords: () -> LayoutCoordinates?, val offset: () -> Offset)
+val LocalGlassFrame = androidx.compose.runtime.staticCompositionLocalOf<GlassFrame?> { null }
+
 /** Γυάλινη επιφάνεια με την ταπετσαρία από πίσω (θολή, κορεσμένη, με διάθλαση στις άκρες) */
 fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true): Modifier = composed {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val posState = remember { mutableStateOf(Offset.Zero) }
+    val frame = LocalGlassFrame.current
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(Glass.SHADER) }.getOrNull() else null }
     val holder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader]
     this
@@ -254,7 +263,13 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
             val base = if (neutral) Color.Black else tint
             val a = if (tintAlpha >= 0f) tintAlpha
                 else if (neutral) 0.12f + Glass.dark * 0.6f else 0.18f + Glass.dark * 0.3f
-            val pos = coords[0]?.takeIf { it.isAttached }?.positionInWindow() ?: Offset.Zero
+            val mine = coords[0]?.takeIf { it.isAttached }
+            val fc = frame?.coords?.invoke()?.takeIf { it.isAttached }
+            val pos = when {
+                mine == null -> Offset.Zero
+                fc != null -> runCatching { frame.offset() + fc.localPositionOf(mine, Offset.Zero) }.getOrElse { mine.positionInWindow() }
+                else -> mine.positionInWindow()
+            }
             if (bmp != null) {
                 val radius = when (outline) {
                     is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
