@@ -163,6 +163,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         var afterRelease = 0
         var settled = true
         snapshotFlow { Triple(pager.currentPage + pager.currentPageOffsetFraction, pager.isScrollInProgress, draggedNow) }.collect { (pos, moving, dragging) ->
+            if (Glass.enabled) Glass.motion++ // το γυαλί ακολουθεί τη σελίδα καρέ-καρέ
             val step = kotlin.math.floor(pos * 8f).toInt()
             val sound = prefs.dashTickSound && prefs.dashboardEnabled && pos < 1f
             if (dragging) { afterRelease = 0; settled = false }

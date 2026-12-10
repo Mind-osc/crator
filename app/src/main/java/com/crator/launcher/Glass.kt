@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +76,8 @@ object Glass {
         private set
     var version by mutableIntStateOf(0)
         private set
+    /** αυξάνεται σε κάθε καρέ κίνησης σελίδας → οι γυάλινες επιφάνειες ξαναδιαβάζουν τη θέση τους */
+    var motion by mutableIntStateOf(0)
 
     private var source: Bitmap? = null // ταπετσαρία σε μικρό μέγεθος, με κορεσμό, χωρίς θόλωμα
     private var job: Job? = null
@@ -234,13 +237,17 @@ half4 main(float2 xy) {
 /** Γυάλινη επιφάνεια με την ταπετσαρία από πίσω (θολή, κορεσμένη, με διάθλαση στις άκρες) */
 fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true): Modifier = composed {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val posState = remember { mutableStateOf(Offset.Zero) }
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(Glass.SHADER) }.getOrNull() else null }
     val holder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader]
     this
         .onPlaced { coords[0] = it }
+        .onGloballyPositioned { posState.value = it.positionInWindow() }
         .drawBehind {
             val bmp = Glass.backdrop
             Glass.version // ξαναζωγραφίζει όταν αλλάζει το θόλωμα
+            Glass.motion // ...και σε κάθε καρέ που κινείται η σελίδα
+            posState.value
             val outline = shape.createOutline(size, layoutDirection, this)
             // απόχρωση: σκούρο (ή το χρώμα του στοιχείου, απαλά)
             val neutral = tint.luminance() < 0.06f
