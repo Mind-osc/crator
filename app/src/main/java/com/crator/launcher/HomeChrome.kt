@@ -229,7 +229,13 @@ internal fun ClockHeader(prefs: Prefs) {
 
 @Composable
 internal fun PageIndicator(pager: PagerState, dash: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    // εμφανίζεται μόνο όσο αλλάζεις σελίδα· μετά σβήνει μόνο του
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) shown = true else { kotlinx.coroutines.delay(900); shown = false }
+    }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, Motion.soft(), label = "dotsA")
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { alpha = a }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         for (i in 0 until pager.pageCount) {
             val sel = pager.currentPage == i
             val w by animateDpAsState(if (sel) 18.dp else 6.dp, label = "dot")
@@ -246,9 +252,11 @@ internal fun PageIndicator(pager: PagerState, dash: Boolean) {
 fun SearchPill(prefs: Prefs, modifier: Modifier = Modifier, onVoice: (() -> Unit)? = null, onClick: () -> Unit) {
     val h = prefs.searchHeight.dp
     val tc = Color(prefs.searchTextColor)
+    // στο 50% του πλάτους, στο κέντρο
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Row(
         modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.5f)
             .height(h)
             .smokedGlass(RoundedCornerShape(h / 2), alpha = prefs.searchOpacity / 100f, tint = Color(prefs.searchColor))
             .clickable(onClick = onClick)
@@ -262,5 +270,6 @@ fun SearchPill(prefs: Prefs, modifier: Modifier = Modifier, onVoice: (() -> Unit
             Icons.Rounded.Mic, "Φωνητική αναζήτηση", tint = tc,
             modifier = Modifier.size((h.value * 0.45f).dp).clip(CircleShape).clickable(onClick = onVoice)
         )
+    }
     }
 }

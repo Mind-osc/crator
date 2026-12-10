@@ -129,15 +129,19 @@ internal fun Dock(
     val all = prefs.dock.withIndex().filter { (_, s) -> if (Item.isFolder(s)) prefs.folders.containsKey(Item.folderId(s)) else byKey.containsKey(s) }
     val items = if (style == DockStyle.Carousel) all else all.take(prefs.dockCount)
     drag.dockSize = prefs.dock.size
-    val shape = RoundedCornerShape(if (style == DockStyle.Classic) 0.dp else prefs.dockCorner.dp)
+    val shape0 = RoundedCornerShape(if (style == DockStyle.Classic) 0.dp else prefs.dockCorner.dp)
     val bgColor = Color(prefs.dockColor).copy(alpha = prefs.dockOpacity / 100f)
     val size = prefs.dockIconSize.dp
-    val outer = when (style) {
+    val outer0 = when (style) {
         DockStyle.Classic -> Modifier.fillMaxWidth()
         DockStyle.Island -> Modifier.padding(bottom = prefs.dockMargin.dp).wrapContentWidth()
         else -> Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).fillMaxWidth()
     }
     val glassDock = Glass.enabled && style != DockStyle.Arc
+    // γυάλινο dock: πάντα μέσα στην οθόνη, με περιθώρια και στρογγυλές γωνίες (όχι κολλημένο στις άκρες)
+    val outer = if (glassDock && style != DockStyle.Island)
+        Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth() else outer0
+    val shape = if (glassDock) RoundedCornerShape(maxOf(prefs.dockCorner, 30).dp) else shape0
     val bg = if (glassDock) Modifier.clip(shape).liquidGlass(shape, Color(prefs.dockColor)) // Liquid glass μπάρα κάτω
     else when (style) {
         DockStyle.Minimal, DockStyle.Arc -> Modifier
