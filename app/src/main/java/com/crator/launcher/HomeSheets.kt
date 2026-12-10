@@ -131,30 +131,41 @@ internal fun Dock(
     drag.dockSize = prefs.dock.size
     val shape0 = RoundedCornerShape(if (style == DockStyle.Classic) 0.dp else prefs.dockCorner.dp)
     val bgColor = Color(prefs.dockColor).copy(alpha = prefs.dockOpacity / 100f)
-    val size = prefs.dockIconSize.dp
+    val glassDock = Glass.enabled && style != DockStyle.Arc
+    // Ισομετρικό γυάλινο dock: ΙΔΙΟ κενό g παντού — ανάμεσα στα εικονίδια, από τα εικονίδια ως την άκρη
+    // του φόντου (πλάγια/κάτω), γύρω από τη μπάρα αναζήτησης και ανάμεσα σε μπάρα και εικονίδια.
+    // Το φόντο απέχει από την οθόνη 14dp πλάγια ΚΑΙ κάτω. Γωνίες ομόκεντρες (ακτίνα εικονιδίου + g).
+    val iso = glassDock && style != DockStyle.Carousel
+    val isoW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 28.dp
+    val nI = items.size.coerceAtLeast(1)
+    val rawGap = (isoW - prefs.dockIconSize.dp * nI) / (nI + 1)
+    val g = if (iso) rawGap.coerceAtLeast(6.dp) else 0.dp
+    val size = if (iso && rawGap < 6.dp) (isoW - 6.dp * (nI + 1)) / nI else prefs.dockIconSize.dp
+    val inDock = prefs.searchPos == SearchPos.InDock
     val outer0 = when (style) {
         DockStyle.Classic -> Modifier.fillMaxWidth()
         DockStyle.Island -> Modifier.padding(bottom = prefs.dockMargin.dp).wrapContentWidth()
         else -> Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).fillMaxWidth()
     }
-    val glassDock = Glass.enabled && style != DockStyle.Arc
-    // γυάλινο dock: πάντα μέσα στην οθόνη, με περιθώρια και στρογγυλές γωνίες (όχι κολλημένο στις άκρες)
-    val outer = if (glassDock && style != DockStyle.Island)
-        Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth() else outer0
+    val outer = if (iso) Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth()
+        else if (glassDock && style != DockStyle.Island) Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth()
+        else outer0
     val dens = androidx.compose.ui.platform.LocalDensity.current
+    val bodyR = size * 0.3f + g
     val shape: androidx.compose.ui.graphics.Shape = when {
-        // γυάλινο dock με την αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα
-        glassDock && prefs.searchPos == SearchPos.InDock -> with(dens) {
+        // η αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα, με κενό g ολόγυρα
+        iso && inDock -> with(dens) {
             val pillH = searchPillH(prefs).toPx()
-            val inner = (8.dp + 6.dp).toPx() // padding dock + μπάρας
+            val gp = g.toPx()
             DockTabShape(
-                tabW = { w -> (w - 2 * inner) * 0.5f + 2 * 10.dp.toPx() },
-                tabH = 10.dp.toPx() + pillH + 6.dp.toPx(),
-                bodyR = maxOf(prefs.dockCorner, 30).dp.toPx(),
-                tabR = pillH / 2f + 10.dp.toPx(),
-                reach = 30.dp.toPx()
+                tabW = { w -> w * 0.5f + 2 * gp },
+                tabH = gp + pillH,
+                bodyR = bodyR.toPx(),
+                tabR = pillH / 2f + gp,
+                reach = 2 * gp
             )
         }
+        iso -> RoundedCornerShape(bodyR)
         glassDock -> RoundedCornerShape(maxOf(prefs.dockCorner, 30).dp)
         else -> shape0
     }
@@ -190,9 +201,9 @@ internal fun Dock(
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)
                 .then(if (hot) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), shape) else Modifier)
-                .padding(vertical = 10.dp, horizontal = 8.dp)
+                .then(if (iso) Modifier.padding(top = if (inDock) g else g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
         ) {
-            if (prefs.searchPos == SearchPos.InDock) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
+            if (inDock) SearchPill(prefs, if (iso) Modifier.padding(bottom = g - 2.dp) else Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
             if (items.isEmpty()) {
                 Text("Σύρε εδώ εφαρμογές για το dock", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             } else if (style == DockStyle.Carousel) {
@@ -201,6 +212,7 @@ internal fun Dock(
                 }
             } else {
                 val arr = when {
+                    iso -> Arrangement.SpaceEvenly // ίσα κενά και στις άκρες
                     style == DockStyle.Island -> Arrangement.spacedBy(10.dp)
                     prefs.dockAlign == DockAlign.Center -> Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                     prefs.dockAlign == DockAlign.Start -> Arrangement.spacedBy(10.dp, Alignment.Start)
@@ -208,7 +220,7 @@ internal fun Dock(
                     else -> Arrangement.SpaceEvenly
                 }
                 Row(
-                    if (style == DockStyle.Island) Modifier.padding(horizontal = 6.dp) else Modifier.fillMaxWidth(),
+                    if (style == DockStyle.Island && !iso) Modifier.padding(horizontal = 6.dp) else Modifier.fillMaxWidth(),
                     horizontalArrangement = arr, verticalAlignment = Alignment.Bottom
                 ) {
                     val n = items.size
@@ -226,7 +238,7 @@ internal fun Dock(
                             (-22f * t * t).dp
                         } else 0.dp
                         val dragging = drag.hiddenSource == DragSource.Dock(iv.index)
-                        cell(iv.index, iv.value, Modifier.width(size + 8.dp).offset(y = lift).graphicsLayer { alpha = if (dragging) 0f else 1f; translationX = shiftX.toPx() })
+                        cell(iv.index, iv.value, Modifier.width(if (iso) size else size + 8.dp).offset(y = lift).graphicsLayer { alpha = if (dragging) 0f else 1f; translationX = shiftX.toPx() })
                     } }
                 }
             }
