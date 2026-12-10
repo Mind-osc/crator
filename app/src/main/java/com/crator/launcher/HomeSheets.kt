@@ -155,7 +155,8 @@ internal fun Dock(
         else outer0
     val dens = androidx.compose.ui.platform.LocalDensity.current
     // το φόντο ακολουθεί το σχήμα των εικονιδίων: κύκλοι → ημικύκλια, τετράγωνα → στρογγυλεμένο τετράγωνο
-    val round = prefs.iconShape == IconShape.Circle
+    // στρογγυλά εικονίδια: κύκλος ή πακέτο εικονιδίων (συνήθως στρογγυλά)
+    val round = prefs.iconShape == IconShape.Circle || (prefs.iconShape == IconShape.Original && prefs.iconPack.isNotEmpty())
     val bodyR = if (round) size / 2 + g else size * 0.3f + g
     val btn = 26.dp // μικρά κουμπιά στο «λοφάκι»: αναζήτηση + φακός
     val shape: androidx.compose.ui.graphics.Shape = when {
@@ -167,8 +168,8 @@ internal fun Dock(
                 tabW = { _ -> 2 * b + 3 * gp },
                 tabH = gp + b,
                 bodyR = bodyR.toPx(),
-                tabR = (if (round) b / 2f else b * 0.3f) + gp,
-                reach = 22.dp.toPx() // απαλό λοφάκι
+                tabR = b / 2f + gp, // ομόκεντρο με τα κυκλικά κουμπιά
+                reach = 64.dp.toPx() // φαρδύ, χαμηλό λοφάκι που σβήνει ομαλά στο σώμα
             )
         }
         iso -> RoundedCornerShape(bodyR)
@@ -214,7 +215,7 @@ internal fun Dock(
                 // μόνο εικονίδια: αναζήτηση + φακός, κενό g ανάμεσα και ολόγυρα
                 val ctxT = androidx.compose.ui.platform.LocalContext.current
                 val torchOn by DashHooks.torch
-                val bshape = if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(btn * 0.3f)
+                val bshape = androidx.compose.foundation.shape.CircleShape // κουμπιά πάντα κύκλοι, όπως στο σχέδιο
                 Row(
                     Modifier.align(Alignment.CenterHorizontally).padding(bottom = g - 2.dp), // όχι fillMaxWidth: θα φούσκωνε το dock
                     horizontalArrangement = Arrangement.spacedBy(g)
