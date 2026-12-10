@@ -286,8 +286,8 @@ internal fun HomeMenu(
     onClose: () -> Unit,
     onEdit: () -> Unit = {}
 ) {
-    AnchoredPopup(anchor, 10.dp, onClose, corner = 16.dp) {
-        Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 150.dp, max = 200.dp).padding(4.dp)) {
+    AnchoredPopup(anchor, 10.dp, onClose, corner = 26.dp) {
+        Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 150.dp, max = 200.dp).padding(horizontal = 6.dp, vertical = 10.dp)) {
             MenuLine(Icons.Rounded.Edit, Color(0xFFFF8FB8), "Επεξεργασία σελίδας", onEdit)
             MenuLine(Icons.Rounded.Widgets, Color(0xFFB37CFF), "Widgets", onWidgets)
             MenuLine(Icons.Rounded.Wallpaper, Color(0xFF34E0C6), "Ταπετσαρία", onWallpaper)
@@ -401,8 +401,8 @@ internal fun WidgetResizeFrame(
     val menuY = with(d) { (if (above) T else B).toDp() } + if (above) (-40).dp else 8.dp
     Row(
         Modifier.offset(with(d) { L.toDp() } + 6.dp, menuY)
-            .shadow(16.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black)
-            .smokedGlass(RoundedCornerShape(14.dp), alpha = 0.9f, tint = Color(0xFF09090C))
+            .shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .smokedGlass(RoundedCornerShape(22.dp), alpha = 0.9f, tint = Color(0xFF09090C))
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

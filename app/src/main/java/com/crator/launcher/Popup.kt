@@ -184,7 +184,7 @@ private fun ActionTile(icon: ImageVector, tint: Color, name: String, badge: Imag
 @Composable
 fun MenuLine(icon: ImageVector, tint: Color, name: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -225,8 +225,8 @@ fun AppPopup(
     var folderPick by remember { mutableStateOf(false) }
     val gap = (prefs.iconSize * 0.75f).dp
 
-    AnchoredPopup(anchor, gap, onClose, side = true, corner = 16.dp) {
-        Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 140.dp, max = 190.dp).padding(4.dp)) {
+    AnchoredPopup(anchor, gap, onClose, side = true, corner = 26.dp) {
+        Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 140.dp, max = 190.dp).padding(horizontal = 6.dp, vertical = 10.dp)) {
             if (shortcuts.isNotEmpty() && !folderPick) {
                 Column {
                     shortcuts.forEach { si ->
