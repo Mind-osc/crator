@@ -140,23 +140,24 @@ internal fun Dock(
     val iso = glassDock && style != DockStyle.Carousel
     val isoW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 28.dp
     val nI = items.size.coerceAtLeast(1)
-    val rawGap = (isoW - prefs.dockIconSize.dp * nI) / (nI + 1)
-    val g = if (iso) rawGap.coerceAtLeast(6.dp) else 0.dp
-    val size = if (iso && rawGap < 6.dp) (isoW - 6.dp * (nI + 1)) / nI else prefs.dockIconSize.dp
+    // σφιχτό: το φόντο «αγκαλιάζει» τα εικονίδια με κενό 8dp παντού (αν δεν χωράνε, μικραίνει το κενό και μετά τα εικονίδια)
+    val fitGap = (isoW - prefs.dockIconSize.dp * nI) / (nI + 1)
+    val g = if (iso) minOf(8.dp, fitGap).coerceAtLeast(4.dp) else 0.dp
+    val size = if (iso && fitGap < 4.dp) (isoW - 4.dp * (nI + 1)) / nI else prefs.dockIconSize.dp
     val inDock = prefs.searchPos == SearchPos.InDock
     val outer0 = when (style) {
         DockStyle.Classic -> Modifier.fillMaxWidth()
         DockStyle.Island -> Modifier.padding(bottom = prefs.dockMargin.dp).wrapContentWidth()
         else -> Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).fillMaxWidth()
     }
-    val outer = if (iso) Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth()
+    val outer = if (iso) Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).wrapContentWidth()
         else if (glassDock && style != DockStyle.Island) Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth()
         else outer0
     val dens = androidx.compose.ui.platform.LocalDensity.current
     // το φόντο ακολουθεί το σχήμα των εικονιδίων: κύκλοι → ημικύκλια, τετράγωνα → στρογγυλεμένο τετράγωνο
     val round = prefs.iconShape == IconShape.Circle
     val bodyR = if (round) size / 2 + g else size * 0.3f + g
-    val btn = 34.dp // μικρά κουμπιά στην καρτέλα: αναζήτηση + φακός
+    val btn = 26.dp // μικρά κουμπιά στο «λοφάκι»: αναζήτηση + φακός
     val shape: androidx.compose.ui.graphics.Shape = when {
         // η αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα, με κενό g ολόγυρα
         iso && inDock -> with(dens) {
@@ -167,7 +168,7 @@ internal fun Dock(
                 tabH = gp + b,
                 bodyR = bodyR.toPx(),
                 tabR = (if (round) b / 2f else b * 0.3f) + gp,
-                reach = 30.dp.toPx() // φαρδιά καμπύλη, ανεξάρτητη από το κενό
+                reach = 22.dp.toPx() // απαλό λοφάκι
             )
         }
         iso -> RoundedCornerShape(bodyR)
@@ -207,7 +208,7 @@ internal fun Dock(
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)
                 .then(if (hot) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), shape) else Modifier)
-                .then(if (iso) Modifier.padding(top = if (inDock) g else g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
+                .then(if (iso) Modifier.padding(start = g, end = g, top = if (inDock) g else g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
         ) {
             if (inDock && iso) {
                 // μόνο εικονίδια: αναζήτηση + φακός, κενό g ανάμεσα και ολόγυρα
@@ -215,11 +216,11 @@ internal fun Dock(
                 val torchOn by DashHooks.torch
                 val bshape = if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(btn * 0.3f)
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = g - 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(g, Alignment.CenterHorizontally)
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = g - 2.dp), // όχι fillMaxWidth: θα φούσκωνε το dock
+                    horizontalArrangement = Arrangement.spacedBy(g)
                 ) {
                     Box(Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable(onClick = onSearch), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(14.dp))
                     }
                     Box(
                         Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) },
@@ -227,7 +228,7 @@ internal fun Dock(
                     ) {
                         Icon(
                             if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                            "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(17.dp)
+                            "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -240,7 +241,7 @@ internal fun Dock(
                 }
             } else {
                 val arr = when {
-                    iso -> Arrangement.SpaceEvenly // ίσα κενά και στις άκρες
+                    iso -> Arrangement.spacedBy(g) // κενό g ανάμεσα· το ίδιο g στις άκρες από το padding
                     style == DockStyle.Island -> Arrangement.spacedBy(10.dp)
                     prefs.dockAlign == DockAlign.Center -> Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                     prefs.dockAlign == DockAlign.Start -> Arrangement.spacedBy(10.dp, Alignment.Start)
@@ -248,7 +249,7 @@ internal fun Dock(
                     else -> Arrangement.SpaceEvenly
                 }
                 Row(
-                    if (style == DockStyle.Island && !iso) Modifier.padding(horizontal = 6.dp) else Modifier.fillMaxWidth(),
+                    if (iso) Modifier else if (style == DockStyle.Island) Modifier.padding(horizontal = 6.dp) else Modifier.fillMaxWidth(),
                     horizontalArrangement = arr, verticalAlignment = Alignment.Bottom
                 ) {
                     val n = items.size
