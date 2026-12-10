@@ -66,7 +66,7 @@ fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, m
     val apps = f.apps.mapNotNull { byKey[it] }
     Box(
         modifier.size(size)
-            .then(if (prefs.iconShadow) Modifier.shadow(6.dp, shape, clip = false) else Modifier)
+            .then(if (prefs.iconShadow && !LocalNoIconShadow.current) Modifier.shadow(6.dp, shape, clip = false) else Modifier)
             .smokedGlass(shape, alpha = prefs.folderOpacity / 100f, tint = if (f.color != 0) Color(f.color) else Color(prefs.folderColor)),
         contentAlignment = Alignment.Center
     ) {

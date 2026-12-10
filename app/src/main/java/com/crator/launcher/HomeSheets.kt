@@ -167,7 +167,7 @@ internal fun Dock(
                 tabH = gp + b,
                 bodyR = bodyR.toPx(),
                 tabR = (if (round) b / 2f else b * 0.3f) + gp,
-                reach = 3 * gp
+                reach = 30.dp.toPx() // φαρδιά καμπύλη, ανεξάρτητη από το κενό
             )
         }
         iso -> RoundedCornerShape(bodyR)
@@ -202,6 +202,7 @@ internal fun Dock(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalNoIconShadow provides glassDock) {
     Box(Modifier.fillMaxWidth().onGloballyPositioned { drag.dockRect = it.boundsInWindow() }, contentAlignment = Alignment.Center) {
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)
@@ -270,6 +271,7 @@ internal fun Dock(
                 }
             }
         }
+    }
     }
 }
 

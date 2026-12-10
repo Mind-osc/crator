@@ -115,7 +115,7 @@ fun AppIcon(app: AppInfo, size: Dp, prefs: Prefs, modifier: Modifier = Modifier)
     val themed = prefs.themedIcons && ic.mono != null
     val base = modifier.size(size).graphicsLayer { alpha = prefs.iconOpacity / 100f }
     val decorated = base
-        .then(if (prefs.iconShadow) Modifier.shadow(5.dp, shape, clip = false) else Modifier)
+        .then(if (prefs.iconShadow && !LocalNoIconShadow.current) Modifier.shadow(5.dp, shape, clip = false) else Modifier)
         .clip(shape)
         .then(if (prefs.iconBorder > 0) Modifier.border(prefs.iconBorder.dp, Color(prefs.iconBorderColor), shape) else Modifier)
 
@@ -230,3 +230,7 @@ fun AppCell(
         }
     }
 }
+
+
+/** Πάνω σε γυαλί οι σκιές των εικονιδίων αφήνουν μαύρη λωρίδα από κάτω → τις σβήνουμε εκεί */
+val LocalNoIconShadow = androidx.compose.runtime.compositionLocalOf { false }

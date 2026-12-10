@@ -300,14 +300,12 @@ class DockTabShape(
             moveTo(0f, th + R)
             cubicTo(0f, th + R * 0.45f, R * 0.45f, th, R, th)
             lineTo(x0 - reach, th)
-            // S-καμπύλη προς τα πάνω ως την καρτέλα
-            cubicTo(x0 - reach * 0.35f, th, x0, th - (th - rt) * 0.2f, x0, (th + rt) / 2f)
-            lineTo(x0, rt)
+            // S-καμπύλη σε όλο το ύψος της πλευράς: από το σώμα ως την αρχή της γωνίας της καρτέλας
+            cubicTo(x0 - reach * 0.25f, th, x0, th - (th - rt) * 0.55f, x0, rt)
             cubicTo(x0, rt * 0.45f, x0 + rt * 0.55f, 0f, x0 + rt, 0f)
             lineTo(x1 - rt, 0f)
             cubicTo(x1 - rt * 0.55f, 0f, x1, rt * 0.45f, x1, rt)
-            lineTo(x1, (th + rt) / 2f)
-            cubicTo(x1, th - (th - rt) * 0.2f, x1 + reach * 0.35f, th, x1 + reach, th)
+            cubicTo(x1, th - (th - rt) * 0.55f, x1 + reach * 0.25f, th, x1 + reach, th)
             lineTo(w - R, th)
             cubicTo(w - R * 0.45f, th, w, th + R * 0.45f, w, th + R)
             lineTo(w, hh - R)
