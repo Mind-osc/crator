@@ -203,7 +203,9 @@ object Glass {
     const val SHADER = """
 uniform shader img;
 uniform float2 size;
-uniform float2 origin;
+uniform float3 hx;
+uniform float3 hy;
+uniform float3 hz;
 uniform float k;
 uniform float radius;
 uniform float bezel;
@@ -213,6 +215,11 @@ uniform float rim;
 float sdRR(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+// τοπικό σημείο → πραγματική θέση στην οθόνη (ομογραφία: περιλαμβάνει περιστροφή/ζουμ/προοπτική της σελίδας)
+float2 toScreen(float2 p) {
+    float3 q = float3(p / size, 1.0);
+    return float2(dot(hx, q), dot(hy, q)) / dot(hz, q);
 }
 half4 main(float2 xy) {
     float2 c = size * 0.5;
@@ -226,7 +233,7 @@ half4 main(float2 xy) {
     float u = 1.0 - t;
     float bend = u * u * u;
     float2 off = -n * bend * strength * bezel;
-    half4 col = img.eval((origin + xy + off) * k);
+    half4 col = img.eval(toScreen(xy + off) * k);
     float spec = pow(clamp(dot(-n, normalize(float2(-0.45, -1.0))), 0.0, 1.0), 3.0) * u * u;
     half3 rgb = mix(col.rgb, tint.rgb, tint.a) + half3(spec * rim);
     return half4(rgb, 1.0);
@@ -267,7 +274,6 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
             val fc = frame?.coords?.invoke()?.takeIf { it.isAttached }
             val pos = when {
                 mine == null -> Offset.Zero
-                fc != null -> runCatching { frame.offset() + fc.localPositionOf(mine, Offset.Zero) }.getOrElse { mine.positionInWindow() }
                 else -> mine.positionInWindow()
             }
             if (bmp != null) {
@@ -283,7 +289,17 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     }
                     shader.setInputShader("img", holder[1] as BitmapShader)
                     shader.setFloatUniform("size", size.width, size.height)
-                    shader.setFloatUniform("origin", pos.x, pos.y)
+                    // οι 4 γωνίες όπως φαίνονται ΤΩΡΑ στην οθόνη (με το εφέ σελίδας) → ακριβώς ό,τι είναι από πίσω
+                    val h = mine?.let { c ->
+                        runCatching {
+                            val p0 = c.localToWindow(Offset.Zero); val p1 = c.localToWindow(Offset(size.width, 0f))
+                            val p2 = c.localToWindow(Offset(size.width, size.height)); val p3 = c.localToWindow(Offset(0f, size.height))
+                            squareToQuad(p0, p1, p2, p3)
+                        }.getOrNull()
+                    } ?: floatArrayOf(size.width, 0f, pos.x, 0f, size.height, pos.y, 0f, 0f, 1f)
+                    shader.setFloatUniform("hx", h[0], h[1], h[2])
+                    shader.setFloatUniform("hy", h[3], h[4], h[5])
+                    shader.setFloatUniform("hz", h[6], h[7], h[8])
                     shader.setFloatUniform("k", Glass.scale)
                     shader.setFloatUniform("radius", radius)
                     val bezel = minOf(18.dp.toPx(), minOf(size.width, size.height) / 2.2f)
@@ -318,3 +334,21 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
 
 private val Float.dp get() = androidx.compose.ui.unit.Dp(this)
 private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())
+
+
+/** Ομογραφία μοναδιαίου τετραγώνου → τετράπλευρο (Heckbert). Γραμμές: [a b c; d e f; g h 1] */
+internal fun squareToQuad(p0: Offset, p1: Offset, p2: Offset, p3: Offset): FloatArray {
+    val dx1 = p1.x - p2.x; val dx2 = p3.x - p2.x; val dx3 = p0.x - p1.x + p2.x - p3.x
+    val dy1 = p1.y - p2.y; val dy2 = p3.y - p2.y; val dy3 = p0.y - p1.y + p2.y - p3.y
+    if (kotlin.math.abs(dx3) < 1e-3f && kotlin.math.abs(dy3) < 1e-3f) {
+        return floatArrayOf(p1.x - p0.x, p3.x - p0.x, p0.x, p1.y - p0.y, p3.y - p0.y, p0.y, 0f, 0f, 1f)
+    }
+    val det = dx1 * dy2 - dx2 * dy1
+    val g = (dx3 * dy2 - dx2 * dy3) / det
+    val h = (dx1 * dy3 - dx3 * dy1) / det
+    return floatArrayOf(
+        p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x,
+        p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y,
+        g, h, 1f
+    )
+}
