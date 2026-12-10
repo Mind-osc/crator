@@ -98,6 +98,38 @@ fun cardSpan(id: String): CardSpan = when (id) {
 }
 
 /** Το μέγεθος που διάλεξε ο χρήστης στο edit, αλλιώς το προεπιλεγμένο */
+/** Μέγεθος στο πλέγμα του ταμπλό: στήλες (από 10) × γραμμές (ύψος κουμπιού) */
+data class DashSize(val w: Int, val h: Int) {
+    val label get() = (if (w >= 10) "1" else "½") + "×" + h
+}
+
+/** Τα μεγέθη που «στέκουν» για κάθε κάρτα (το πρώτο είναι το προεπιλεγμένο) */
+fun dashSizes(id: String): List<DashSize> = when {
+    isButton(id) -> listOf(DashSize(2, 1))
+    id == "brightness" || id == "volume" -> listOf(DashSize(5, 1), DashSize(5, 2), DashSize(10, 1))
+    id == "note" -> listOf(DashSize(5, 2), DashSize(5, 1), DashSize(10, 1), DashSize(10, 2))
+    id == "system" -> listOf(DashSize(10, 2), DashSize(5, 2))
+    id == "media" -> listOf(DashSize(10, 2), DashSize(5, 2))
+    id == "month" -> listOf(DashSize(10, 2), DashSize(5, 2), DashSize(10, 4))
+    id == "weather" || id == "calendar" -> listOf(DashSize(10, 2), DashSize(5, 2))
+    else -> listOf(DashSize(5, 2), DashSize(10, 2), DashSize(5, 1))
+}
+
+/** Τρέχον μέγεθος (με μετατροπή από τα παλιά μισή/φαρδιά/μεγάλη). Η μουσική χωρίς τραγούδι = μία γραμμή. */
+fun Prefs.dashSizeOf(id: String, mediaIdle: Boolean): DashSize {
+    val all = dashSizes(id)
+    val raw = dashSpans[id]
+    val s = when {
+        raw == null -> all.first()
+        raw.contains('x') -> raw.split('x').let { p -> DashSize(p[0].toIntOrNull() ?: 5, p[1].toIntOrNull() ?: 2) }
+        raw == "Half" -> DashSize(5, 2)
+        raw == "Wide" -> DashSize(10, 2)
+        raw == "Big" -> DashSize(10, 4)
+        else -> all.first()
+    }.let { if (it in all) it else all.first() }
+    return if (id == "media" && mediaIdle) DashSize(s.w, 1) else s
+}
+
 fun Prefs.cardSpanOf(id: String): CardSpan =
     dashSpans[id]?.let { s -> CardSpan.entries.firstOrNull { it.name == s } } ?: cardSpan(id)
 
@@ -720,37 +752,46 @@ private fun LevelCard(label: String, level: Float, colors: List<Color>, mod: Mod
     var hold by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
     androidx.compose.runtime.LaunchedEffect(hold) { if (hold != null) { delay(900); hold = null } }
     val f = (touch ?: hold ?: level).coerceIn(0f, 1f)
+    val gesture = Modifier.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+            var last = at(down.position.x)
+            touch = last; set(last, false)
+            while (true) {
+                val ev = awaitPointerEvent()
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if (!c.pressed) break
+                c.consume()
+                last = at(c.position.x)
+                touch = last; set(last, false)
+            }
+            set(last, true)
+            hold = last
+            touch = null
+        }
+    }
     LiveCard(mod) {
-        // μαζεμένο: χωρίς κλίμακα 0/50/100
-        EspressoRuler(
-            f, colors,
-            Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        down.consume()
-                        fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
-                        var last = at(down.position.x)
-                        touch = last; set(last, false)
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!c.pressed) break
-                            c.consume()
-                            last = at(c.position.x)
-                            touch = last; set(last, false)
-                        }
-                        set(last, true)
-                        hold = last
-                        touch = null
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxHeight < 48.dp) {
+                // μία γραμμή (½×1): όνομα + τιμή αριστερά, χάρακας δεξιά
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.width(62.dp)) {
+                        Text(label, color = colors[0], fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, lineHeight = 11.sp)
+                        Text("${(f * 100).roundToInt()}%", color = colors[0], fontSize = 15.sp, fontWeight = FontWeight.Medium, style = tnum, maxLines = 1, lineHeight = 16.sp)
                     }
+                    EspressoRuler(f, colors, Modifier.weight(1f).fillMaxHeight().then(gesture))
                 }
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(label, color = colors[0], fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("${(f * 100).roundToInt()}%", color = colors[0], fontSize = 16.sp, fontWeight = FontWeight.Medium, style = tnum, maxLines = 1)
+            } else Column(Modifier.fillMaxSize()) {
+                EspressoRuler(f, colors, Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp).then(gesture))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(label, color = colors[0], fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text("${(f * 100).roundToInt()}%", color = colors[0], fontSize = 16.sp, fontWeight = FontWeight.Medium, style = tnum, maxLines = 1)
+                }
+            }
         }
     }
 }

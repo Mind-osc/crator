@@ -299,7 +299,7 @@ fun Dashboard(
             "calendar" -> CalendarCard(mod, canTap, onAccess)
             "alarm" -> AlarmCard(mod, canTap)
             "date" -> DateCard(mod)
-            "month" -> MonthCard(mod, compact = prefs.cardSpanOf(id) == CardSpan.Half)
+            "month" -> MonthCard(mod, compact = prefs.dashSizeOf(id, false).w < 10)
             "progress" -> ProgressCard(mod)
             "steps" -> StepsCard(prefs.stepGoal, mod, canTap, onAccess)
             "screen" -> ScreenTimeCard(mod, canTap, onAccess)
@@ -428,32 +428,21 @@ fun Dashboard(
             }
         }
 
-        // Γραμμές: κάρτες ανά 2, κουμπιά ανά 4, με τη σειρά που τα έχεις βάλει
-        val rows = mutableListOf<MutableList<String>>()
+        // ===== Πλέγμα widgets (σαν CSS grid «row dense»): 10 στήλες (20 στο οριζόντιο), γραμμή = ύψος κουμπιού.
+        // Κάθε στοιχείο έχει μέγεθος στήλες×γραμμές: κουμπί 2×1, μισή κάρτα 5×1/5×2, φαρδιά 10×1/10×2, μεγάλη 10×4.
+        // Τοποθέτηση: με τη σειρά σου, στην ΠΡΩΤΗ ελεύθερη θέση που χωράει (γεμίζει κενά, π.χ. κουμπί δίπλα σε φαρδιά).
         val hasClock = "clock" in live
         var clockLive by remember { mutableStateOf<Float?>(null) } // dp όσο αλλάζεις μέγεθος
         val clockDp = clockLive ?: prefs.dashClockH.toFloat()
-        for (id in live) {
-            if (id == "clock") continue
-            val cap = if (isButton(id)) 5 else 2
-            val last = rows.lastOrNull()
-            // φαρδιές/μεγάλες κάρτες πιάνουν όλη τη γραμμή· οι μισές μπαίνουν ανά δύο
-            val half = isButton(id) || prefs.cardSpanOf(id) == CardSpan.Half
-            val lastHalf = last != null && (isButton(last[0]) || prefs.cardSpanOf(last[0]) == CardSpan.Half)
-            if (last != null && half && lastHalf && isButton(last[0]) == isButton(id) && last.size < cap) last += id else rows += mutableListOf(id)
-        }
-
-        // Θέσεις (σε px μέσα στο πλέγμα): γραμμή καρτών = 1 μερίδα, γραμμή κουμπιών = 0,62
+        val items = live.filter { it != "clock" }
+        val rows = items // για τον έλεγχο «άδειο»
         val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+        val unitPx = with(LocalDensity.current) { 58.dp.roundToPx() }
         val capsules = mutableListOf<androidx.compose.ui.unit.IntRect>()
-        val cardRowPx = with(LocalDensity.current) { 100.dp.roundToPx() }
-        // ήχος/φωτισμός πάντα μαζεμένα· η μουσική μαζεύεται όταν δεν παίζει τίποτα
+        // η μουσική μαζεύεται σε μία γραμμή όταν δεν παίζει τίποτα
         val mediaFeed by MediaFeed.get(ctx).collectAsStateWithLifecycle(Feed.Loading)
         val mediaIdle = (mediaFeed as? Feed.Ready<*>)?.value == null
-        val compactIds = buildSet<String> { add("volume"); add("brightness"); if (mediaIdle) add("media") }
-        val btnRowPx = with(LocalDensity.current) { 58.dp.roundToPx() }
         val padPx = with(LocalDensity.current) { 10.dp.roundToPx() }
-        val pillPadPx = with(LocalDensity.current) { 8.dp.roundToPx() }
         var board = androidx.compose.ui.unit.IntRect.Zero
         val dDash = LocalDensity.current.density
         var liftLive by remember { mutableStateOf<Float?>(null) } // px όσο το σέρνεις
@@ -461,72 +450,68 @@ fun Dashboard(
         val rects: Map<String, androidx.compose.ui.unit.IntRect> = run {
             val m = LinkedHashMap<String, androidx.compose.ui.unit.IntRect>()
             val fullW = gridSize.width; val fullH = gridSize.height
-            // ο πίνακας: ίδιο κενό γύρω-γύρω (πάνω = πλάγια)
             val w = fullW - padPx * 2; val h = fullH - padPx * 2
-            if (w > 0 && h > 0 && (rows.isNotEmpty() || hasClock)) {
-                // Μία «στήλη» πίνακα: σταθερά ύψη (κάρτα ~100dp, κουμπιά ~70dp)· αν δεν χωράνε, μικραίνουν αναλογικά.
-                // Επιστρέφει πού αρχίζει ο πίνακας (κάτω από το ρολόι).
-                fun column(cr: List<List<String>>, clock: Boolean, cx: Int, cw0: Int): Int {
-                    val clockPx = if (clock) (clockDp * dDash).toInt() else 0
-                    val want = (if (clock) listOf(clockPx) else emptyList()) + cr.map {
-                        if (isButton(it[0])) btnRowPx
-                        else if (prefs.cardSpanOf(it[0]) == CardSpan.Big) cardRowPx * 2 + gapPx
-                        else if (it.all { id -> id in compactIds }) (cardRowPx * 0.62f).toInt() // μαζεμένες κάρτες
-                        else cardRowPx
-                    }
-                    val gaps = gapPx * (want.size - 1).coerceAtLeast(0)
-                    val total = want.sum() + gaps
-                    val k = if (total > h && want.sum() > 0) (h - gaps).toFloat() / want.sum() else 1f
-                    val used = (want.sum() * k).toInt() + gaps
-                    val free = (h - used).coerceAtLeast(0)
-                    val lift = liftPx.toInt().coerceIn(0, free)
-                    var y = padPx + free - lift
-                    if (clock) {
-                        val chh = (clockPx * k).toInt()
-                        m["clock"] = androidx.compose.ui.unit.IntRect(cx, y, cx + cw0, y + chh)
-                        y += chh + gapPx
-                    }
-                    val top = y
-                    val btnW = (cw0 - pillPadPx * 2) / 5
-                    val rowWant = if (clock) want.drop(1) else want
-                    cr.forEachIndexed { r, row ->
-                        val rh = (rowWant[r] * k).toInt()
-                        if (isButton(row[0])) {
-                            // κάψουλα όσο χρειάζεται, στο κέντρο· στενεύει όταν βγάζεις κουμπί
-                            val pillW = row.size * btnW + pillPadPx * 2
-                            val x0 = cx + (cw0 - pillW) / 2
-                            capsules += androidx.compose.ui.unit.IntRect(x0, y, x0 + pillW, y + rh)
-                            row.forEachIndexed { c, id ->
-                                val x = x0 + pillPadPx + c * btnW
-                                m[id] = androidx.compose.ui.unit.IntRect(x, y, x + btnW, y + rh)
-                            }
-                        } else if (prefs.cardSpanOf(row[0]) != CardSpan.Half) {
-                            m[row[0]] = androidx.compose.ui.unit.IntRect(cx, y, cx + cw0, y + rh)
-                        } else {
-                            val hw = (cw0 - gapPx) / 2
-                            // μισή κάρτα μόνη της στη σειρά → στο κέντρο
-                            val sx0 = if (row.size == 1) cx + (cw0 - hw) / 2 else cx
-                            row.forEachIndexed { c, id ->
-                                val x = sx0 + c * (hw + gapPx)
-                                m[id] = androidx.compose.ui.unit.IntRect(x, y, x + hw, y + rh)
-                            }
-                        }
-                        y += rh + gapPx
-                    }
-                    return top
+            if (w > 0 && h > 0 && (items.isNotEmpty() || hasClock)) {
+                val cols = if (fullW > fullH) 20 else 10
+                // 1) τοποθέτηση (row dense)
+                val occ = ArrayList<BooleanArray>()
+                fun free(r: Int, c: Int, sw: Int, sh: Int): Boolean {
+                    if (c + sw > cols) return false
+                    for (rr in r until r + sh) { val row = occ.getOrNull(rr) ?: continue; for (cc in c until c + sw) if (row[cc]) return false }
+                    return true
                 }
-                val landscape = fullW > fullH
-                val cardRows = rows.filter { !isButton(it[0]) }
-                val btnRows = rows.filter { isButton(it[0]) }
-                val top = if (landscape && cardRows.isNotEmpty() && btnRows.isNotEmpty()) {
-                    // Οριζόντια: κάρτες αριστερά, ρολόι + κουμπιά δεξιά, δίπλα-δίπλα σε έναν πίνακα
-                    val colW = (w - gapPx) / 2
-                    val t1 = column(cardRows, false, padPx, colW)
-                    val t2 = column(btnRows, hasClock, padPx + colW + gapPx, colW)
-                    minOf(t1, t2)
-                } else column(rows, hasClock, padPx, w)
-                val bottom = m.filterKeys { it != "clock" }.values.maxOfOrNull { it.bottom } ?: top
-                board = if (rows.isEmpty()) androidx.compose.ui.unit.IntRect.Zero
+                val place = LinkedHashMap<String, IntArray>() // id -> c, r, sw, sh
+                for (id in items) {
+                    val sz = prefs.dashSizeOf(id, mediaIdle)
+                    val sw = sz.w.coerceAtMost(cols); val sh = sz.h
+                    var r = 0
+                    while (true) {
+                        val c = (0..cols - sw).firstOrNull { free(r, it, sw, sh) }
+                        if (c != null) {
+                            while (occ.size < r + sh) occ.add(BooleanArray(cols))
+                            for (rr in r until r + sh) for (cc in c until c + sw) occ[rr][cc] = true
+                            place[id] = intArrayOf(c, r, sw, sh)
+                            break
+                        }
+                        r++
+                    }
+                }
+                val nRows = occ.size
+                // 2) διαστάσεις: αν δεν χωράει κάθετα, μικραίνει η γραμμή (όχι τα κενά)
+                val clockPx = if (hasClock) (clockDp * dDash).toInt() else 0
+                val gapsV = gapPx * ((nRows - 1).coerceAtLeast(0) + if (hasClock && nRows > 0) 1 else 0)
+                val wantRows = unitPx * nRows
+                val k = if (wantRows + clockPx + gapsV > h && wantRows + clockPx > 0) (h - gapsV).toFloat() / (wantRows + clockPx) else 1f
+                val u = unitPx * k
+                val used = (wantRows * k + clockPx * k).toInt() + gapsV
+                val freeH = (h - used).coerceAtLeast(0)
+                val lift = liftPx.toInt().coerceIn(0, freeH)
+                var y0 = padPx + freeH - lift
+                if (hasClock) {
+                    val chh = (clockPx * k).toInt()
+                    m["clock"] = androidx.compose.ui.unit.IntRect(padPx, y0, padPx + w, y0 + chh)
+                    y0 += chh + if (nRows > 0) gapPx else 0
+                }
+                val top = y0
+                val cellW = (w - gapPx * (cols - 1)).toFloat() / cols
+                fun xAt(c: Int) = padPx + (c * (cellW + gapPx)).toInt()
+                fun yAt(r: Int) = top + (r * (u + gapPx)).toInt()
+                place.forEach { (id, p) ->
+                    val (c, r, sw, sh) = p.toList()
+                    m[id] = androidx.compose.ui.unit.IntRect(xAt(c), yAt(r), xAt(c + sw) - gapPx, yAt(r + sh) - gapPx)
+                }
+                // 3) κάψουλες: συνεχόμενα κουμπιά στην ίδια γραμμή = μία κάψουλα
+                place.entries.filter { isButton(it.key) }.groupBy { it.value[1] }.forEach { (r, list) ->
+                    var run: MutableList<IntArray>? = null
+                    fun flush() { run?.let { rr -> capsules += androidx.compose.ui.unit.IntRect(xAt(rr.first()[0]), yAt(r), xAt(rr.last()[0] + rr.last()[2]) - gapPx, yAt(r + 1) - gapPx) }; run = null }
+                    list.map { it.value }.sortedBy { it[0] }.forEach { p ->
+                        val cur = run
+                        if (cur != null && cur.last()[0] + cur.last()[2] == p[0]) cur += p else { flush(); run = mutableListOf(p) }
+                    }
+                    flush()
+                }
+                val bottom = if (nRows > 0) yAt(nRows) - gapPx else top
+                board = if (items.isEmpty()) androidx.compose.ui.unit.IntRect.Zero
                     else androidx.compose.ui.unit.IntRect(0, top - padPx, fullW, bottom + padPx)
             }
             m
@@ -726,17 +711,20 @@ fun Dashboard(
                             }
                         }
                         if (editMode && !isButton(id) && id != "clock") {
-                            // μέγεθος κάρτας: μισή ↔ φαρδιά
-                            val wide = prefs.cardSpanOf(id) != CardSpan.Half
+                            // μέγεθος: κάθε πάτημα πάει στο επόμενο διαθέσιμο (π.χ. ½×1 → ½×2 → 1×2)
+                            val sizes = dashSizes(id)
+                            val cur = prefs.dashSizeOf(id, false)
                             Box(
                                 Modifier.align(Alignment.BottomStart).offset((-12).dp, 12.dp).size(44.dp)
                                     .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {
-                                        prefs.dashSpans = prefs.dashSpans + (id to (if (wide) CardSpan.Half else CardSpan.Wide).name)
+                                        val i = sizes.indexOf(cur)
+                                        val nx = sizes[(i + 1).mod(sizes.size)]
+                                        prefs.dashSpans = prefs.dashSpans + (id to "${nx.w}x${nx.h}")
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(Modifier.size(26.dp).smokedGlass(CircleShape, alpha = 0.9f, tint = accent), contentAlignment = Alignment.Center) {
-                                    Text(if (wide) "½" else "↔", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Box(Modifier.size(30.dp, 22.dp).smokedGlass(RoundedCornerShape(11.dp), alpha = 0.9f, tint = accent), contentAlignment = Alignment.Center) {
+                                    Text(cur.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
