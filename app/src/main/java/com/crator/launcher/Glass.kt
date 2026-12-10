@@ -1,0 +1,297 @@
+package com.crator.launcher
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Liquid Glass σε όλο το περιβάλλον.
+ *
+ * Ο launcher δεν «βλέπει» πίσω του (η ταπετσαρία τη ζωγραφίζει το σύστημα), οπότε κρατάμε ένα μικρό
+ * αντίγραφο της ταπετσαρίας (1/6 της οθόνης): θολωμένο ΚΑΙ με κορεσμό 180% (αλλιώς το θόλωμα ξεπλένει
+ * τα χρώματα σε γκρι). Κάθε γυάλινη επιφάνεια ζωγραφίζει το κομμάτι που βρίσκεται από κάτω της,
+ * με διάθλαση στις άκρες (AGSL, Android 13+), λεπτή φωτεινή ακμή 1px και σκούρα/frosted απόχρωση.
+ */
+object Glass {
+    var enabled by mutableStateOf(false)
+    /** 0..1 θόλωμα (frosted) */
+    var frost by mutableFloatStateOf(0.55f)
+    /** 0..1 πόσο σκούρο */
+    var dark by mutableFloatStateOf(0.5f)
+    /** 0..1 διάθλαση στις άκρες */
+    var refraction by mutableFloatStateOf(0.6f)
+    var backdrop by mutableStateOf<ImageBitmap?>(null)
+        private set
+    /** true αν διαβάσαμε την πραγματική ταπετσαρία (αλλιώς χρώματα της ταπετσαρίας) */
+    var realWallpaper by mutableStateOf(false)
+        private set
+    /** px backdrop ανά px οθόνης */
+    var scale = 1f / 6f
+        private set
+    var version by mutableIntStateOf(0)
+        private set
+
+    private var source: Bitmap? = null // ταπετσαρία σε μικρό μέγεθος, με κορεσμό, χωρίς θόλωμα
+    private var job: Job? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
+
+    /** Ξαναδιαβάζει την ταπετσαρία (στην αλλαγή της ή όταν δοθεί πρόσβαση) */
+    fun reload(ctx: Context) {
+        if (!enabled) return
+        val app = ctx.applicationContext
+        job?.cancel()
+        job = scope.launch {
+            val src = withContext(Dispatchers.Default) { runCatching { loadSource(app) }.getOrNull() }
+            source = src
+            rebuildNow()
+        }
+    }
+
+    /** Αλλαγή θολώματος: ξαναθολώνει το μικρό αντίγραφο (φτηνό) */
+    fun rebuild() {
+        job?.cancel()
+        job = scope.launch { delay(60); rebuildNow() }
+    }
+
+    private suspend fun rebuildNow() {
+        val src = source ?: return
+        val r = (frost * 14f).roundToInt()
+        val out = withContext(Dispatchers.Default) { blur(src, r) }
+        backdrop = out.asImageBitmap()
+        version++
+    }
+
+    fun release() { source = null; backdrop = null }
+
+    private fun loadSource(ctx: Context): Bitmap {
+        val wm = WallpaperManager.getInstance(ctx)
+        val metrics = ctx.resources.displayMetrics
+        val bounds = runCatching {
+            ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        }.getOrNull()
+        val sw = bounds?.width() ?: metrics.widthPixels
+        val sh = bounds?.height() ?: metrics.heightPixels
+        val w = max(8, sw / 6); val h = max(8, sh / 6)
+        scale = w.toFloat() / sw
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        // κορεσμός 180%: το χρώμα μένει ζωντανό μετά το θόλωμα
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.8f) })
+        }
+        val d: Drawable? = runCatching { wm.drawable }.getOrNull()
+        realWallpaper = d != null
+        if (d != null) {
+            val iw = d.intrinsicWidth.takeIf { it > 0 } ?: w
+            val ih = d.intrinsicHeight.takeIf { it > 0 } ?: h
+            // center-crop όπως το σύστημα
+            val k = max(w.toFloat() / iw, h.toFloat() / ih)
+            val dw = iw * k; val dh = ih * k
+            val tmp = Bitmap.createBitmap(dw.roundToInt().coerceAtLeast(1), dh.roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, tmp.width, tmp.height)
+            d.draw(Canvas(tmp))
+            c.drawBitmap(tmp, (w - dw) / 2f, (h - dh) / 2f, paint)
+            tmp.recycle()
+        } else {
+            // χωρίς πρόσβαση: διαβάθμιση από τα χρώματα της ταπετσαρίας
+            val wc = runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+            val p = wc?.primaryColor?.toArgb() ?: 0xFF202028.toInt()
+            val s = wc?.secondaryColor?.toArgb() ?: p
+            val t = wc?.tertiaryColor?.toArgb() ?: s
+            val g = Paint().apply {
+                shader = android.graphics.LinearGradient(0f, 0f, w * 0.4f, h.toFloat(), intArrayOf(p, s, t), null, Shader.TileMode.CLAMP)
+                colorFilter = paint.colorFilter
+            }
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), g)
+        }
+        return out
+    }
+
+    /** Γρήγορο θόλωμα: 3 περάσματα box blur (≈ gaussian) σε μικρή εικόνα */
+    private fun blur(src: Bitmap, r: Int): Bitmap {
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h); src.getPixels(px, 0, w, 0, 0, w, h)
+        if (r > 0) {
+            val tmp = IntArray(w * h)
+            repeat(3) {
+                boxH(px, tmp, w, h, r); boxV(tmp, px, w, h, r)
+            }
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun boxH(s: IntArray, d: IntArray, w: Int, h: Int, r: Int) {
+        val div = 2 * r + 1
+        for (y in 0 until h) {
+            var ra = 0; var ga = 0; var ba = 0
+            val row = y * w
+            for (i in -r..r) { val p = s[row + i.coerceIn(0, w - 1)]; ra += (p shr 16) and 255; ga += (p shr 8) and 255; ba += p and 255 }
+            for (x in 0 until w) {
+                d[row + x] = (0xFF shl 24) or ((ra / div) shl 16) or ((ga / div) shl 8) or (ba / div)
+                val a = s[row + (x - r).coerceIn(0, w - 1)]; val b = s[row + (x + r + 1).coerceIn(0, w - 1)]
+                ra += ((b shr 16) and 255) - ((a shr 16) and 255)
+                ga += ((b shr 8) and 255) - ((a shr 8) and 255)
+                ba += (b and 255) - (a and 255)
+            }
+        }
+    }
+
+    private fun boxV(s: IntArray, d: IntArray, w: Int, h: Int, r: Int) {
+        val div = 2 * r + 1
+        for (x in 0 until w) {
+            var ra = 0; var ga = 0; var ba = 0
+            for (i in -r..r) { val p = s[i.coerceIn(0, h - 1) * w + x]; ra += (p shr 16) and 255; ga += (p shr 8) and 255; ba += p and 255 }
+            for (y in 0 until h) {
+                d[y * w + x] = (0xFF shl 24) or ((ra / div) shl 16) or ((ga / div) shl 8) or (ba / div)
+                val a = s[(y - r).coerceIn(0, h - 1) * w + x]; val b = s[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                ra += ((b shr 16) and 255) - ((a shr 16) and 255)
+                ga += ((b shr 8) and 255) - ((a shr 8) and 255)
+                ba += (b and 255) - (a and 255)
+            }
+        }
+    }
+
+    // ---------- AGSL: διάθλαση στις άκρες + κατοπτρική λάμψη ----------
+    const val SHADER = """
+uniform shader img;
+uniform float2 size;
+uniform float2 origin;
+uniform float k;
+uniform float radius;
+uniform float bezel;
+uniform float strength;
+uniform half4 tint;
+uniform float rim;
+float sdRR(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+half4 main(float2 xy) {
+    float2 c = size * 0.5;
+    float2 p = xy - c;
+    float d = -sdRR(p, c, radius);
+    float t = clamp(d / bezel, 0.0, 1.0);
+    float e = 1.0;
+    float2 g = float2(sdRR(p + float2(e, 0.0), c, radius) - sdRR(p - float2(e, 0.0), c, radius),
+                      sdRR(p + float2(0.0, e), c, radius) - sdRR(p - float2(0.0, e), c, radius));
+    float2 n = normalize(g + float2(1e-5, 1e-5));
+    float u = 1.0 - t;
+    float bend = u * u * u;
+    float2 off = -n * bend * strength * bezel;
+    half4 col = img.eval((origin + xy + off) * k);
+    float spec = pow(clamp(dot(-n, normalize(float2(-0.45, -1.0))), 0.0, 1.0), 3.0) * u * u;
+    half3 rgb = mix(col.rgb, tint.rgb, tint.a) + half3(spec * rim);
+    return half4(rgb, 1.0);
+}
+"""
+}
+
+/** Γυάλινη επιφάνεια με την ταπετσαρία από πίσω (θολή, κορεσμένη, με διάθλαση στις άκρες) */
+fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true): Modifier = composed {
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(Glass.SHADER) }.getOrNull() else null }
+    val holder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader]
+    this
+        .onPlaced { coords[0] = it }
+        .drawBehind {
+            val bmp = Glass.backdrop
+            Glass.version // ξαναζωγραφίζει όταν αλλάζει το θόλωμα
+            val outline = shape.createOutline(size, layoutDirection, this)
+            // απόχρωση: σκούρο (ή το χρώμα του στοιχείου, απαλά)
+            val neutral = tint.luminance() < 0.06f
+            val base = if (neutral) Color.Black else tint
+            val a = if (tintAlpha >= 0f) tintAlpha
+                else if (neutral) 0.12f + Glass.dark * 0.6f else 0.18f + Glass.dark * 0.3f
+            val pos = coords[0]?.takeIf { it.isAttached }?.positionInWindow() ?: Offset.Zero
+            if (bmp != null) {
+                val radius = when (outline) {
+                    is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
+                    is Outline.Rectangle -> 0f
+                    else -> minOf(size.width, size.height) / 2f
+                }.coerceAtMost(minOf(size.width, size.height) / 2f)
+                if (shader != null) {
+                    if (holder[0] !== bmp) {
+                        holder[0] = bmp
+                        holder[1] = BitmapShader(bmp.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    }
+                    shader.setInputShader("img", holder[1] as BitmapShader)
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setFloatUniform("origin", pos.x, pos.y)
+                    shader.setFloatUniform("k", Glass.scale)
+                    shader.setFloatUniform("radius", radius)
+                    val bezel = minOf(18.dp.toPx(), minOf(size.width, size.height) / 2.2f)
+                    shader.setFloatUniform("bezel", bezel)
+                    shader.setFloatUniform("strength", Glass.refraction * 1.1f)
+                    shader.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)
+                    shader.setFloatUniform("rim", 0.10f + 0.12f * (1f - Glass.dark))
+                    drawOutline(outline, ShaderBrush(shader))
+                } else {
+                    // Android 12: χωρίς διάθλαση — μόνο το θολό κομμάτι + απόχρωση
+                    val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
+                    clipPath(path) {
+                        val k = Glass.scale
+                        drawImage(
+                            bmp,
+                            srcOffset = androidx.compose.ui.unit.IntOffset((pos.x * k).roundToInt(), (pos.y * k).roundToInt()),
+                            srcSize = IntSize(max(1, (size.width * k).roundToInt()), max(1, (size.height * k).roundToInt())),
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                        )
+                    }
+                    drawOutline(outline, base.copy(alpha = a))
+                }
+            } else drawOutline(outline, base.copy(alpha = (a + 0.25f).coerceAtMost(0.92f)))
+            // λεπτή ακμή 1px (φωτεινή πάνω, σβήνει κάτω)
+            if (edge) drawOutline(
+                outline,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))),
+                style = Stroke(1.dp.toPx())
+            )
+        }
+}
+
+private val Float.dp get() = androidx.compose.ui.unit.Dp(this)
+private val Int.dp get() = androidx.compose.ui.unit.Dp(this.toFloat())

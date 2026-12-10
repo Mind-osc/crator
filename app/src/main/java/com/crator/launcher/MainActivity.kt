@@ -54,6 +54,21 @@ class MainActivity : ComponentActivity() {
                     // Επαναφόρτωση εικονιδίων όταν αλλάζει το pack
                     val first = remember { booleanArrayOf(true) }
                     LaunchedEffect(prefs.iconPack, prefs.iconShape == IconShape.Original, prefs.themedIcons) { if (first[0]) first[0] = false else repo.load() }
+                    // Liquid glass: ρυθμίσεις → Glass
+                    LaunchedEffect(prefs.glassOn, prefs.glassFrost, prefs.glassDark, prefs.glassRefract) {
+                        Glass.dark = prefs.glassDark / 100f
+                        Glass.refraction = prefs.glassRefract / 100f
+                        val f = prefs.glassFrost / 100f
+                        val frostChanged = f != Glass.frost
+                        Glass.frost = f
+                        val was = Glass.enabled
+                        Glass.enabled = prefs.glassOn
+                        when {
+                            !prefs.glassOn -> Glass.release()
+                            !was || Glass.backdrop == null -> Glass.reload(this@MainActivity)
+                            frostChanged -> Glass.rebuild()
+                        }
+                    }
                     CratorRoot(this, prefs, repo)
                 }
             }
@@ -67,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Glass.reload(this) // η ταπετσαρία μπορεί να άλλαξε (ή δόθηκε πρόσβαση)
         widgets.startListening()
     }
 

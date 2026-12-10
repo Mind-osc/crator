@@ -77,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -150,17 +151,28 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val landNow = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     androidx.compose.runtime.SideEffect { if (prefs.land != landNow) prefs.land = landNow }
     LaunchedEffect(prefs.landGrid, prefs.landColsPref, prefs.landRowsPref) { if (prefs.landGrid) prefs.syncLandLayout() }
-    // Καντράν: σε ΚΑΘΕ αλλαγή σελίδας «κρ» ανά 1/12 της διαδρομής (δόνηση)·
-    // ο ήχος κλικ μόνο στη διαδρομή προς/από το ταμπλό
+    // Καντράν: «κρ» μόνο όσο το δάχτυλο σέρνει τη σελίδα (8 ανά σελίδα). Στο γρήγορο άφημα
+    // το πολύ 2 ακόμα, και ένα «κλακ» όταν κάτσει η σελίδα — όχι ριπή από βζζζ.
+    // Ο ήχος κλικ μόνο στη διαδρομή προς/από το ταμπλό.
     val ratchet = remember { Ratchet(activity) }
     DisposableEffect(Unit) { onDispose { ratchet.release() } }
+    val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
+    val draggedNow by rememberUpdatedState(pagerDragged)
     LaunchedEffect(pager) {
         var last = Int.MIN_VALUE
-        snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collect { pos ->
-            val step = kotlin.math.floor(pos * 12f).toInt()
-            if (last != Int.MIN_VALUE && step != last) {
-                val sound = prefs.dashTickSound && prefs.dashboardEnabled && pos < 1f
+        var afterRelease = 0
+        var settled = true
+        snapshotFlow { Triple(pager.currentPage + pager.currentPageOffsetFraction, pager.isScrollInProgress, draggedNow) }.collect { (pos, moving, dragging) ->
+            val step = kotlin.math.floor(pos * 8f).toInt()
+            val sound = prefs.dashTickSound && prefs.dashboardEnabled && pos < 1f
+            if (dragging) { afterRelease = 0; settled = false }
+            if (last != Int.MIN_VALUE && step != last && (dragging || afterRelease < 2)) {
+                if (!dragging) afterRelease++
                 if (prefs.dashTickHaptic || sound) ratchet.tick(prefs.dashTickHaptic, sound)
+            }
+            if (!moving && !settled) {
+                settled = true
+                if (prefs.dashTickHaptic) ratchet.tick(true, false)
             }
             last = step
         }
@@ -289,6 +301,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
 
     fun openApp(app: AppInfo, b: android.graphics.Rect?) {
         Actions.launch(activity, app, b, prefs.openAnim)
+        prefs.recentApps = (listOf(app.key) + prefs.recentApps.filter { it != app.key }).take(12)
         if (overlay == Overlay.Drawer || folderOpen != null) {
             scope.launch { delay(350); overlay = Overlay.None; folderOpen = null }
         }

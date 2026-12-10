@@ -98,6 +98,7 @@ private val SECTIONS = listOf(
     Section("gestures", "Χειρονομίες", "Swipe πάνω/κάτω, διπλό tap", Icons.Rounded.Gesture),
     Section("folders", "Φάκελοι, widgets & badges", "Στυλ φακέλων, στρογγύλεμα widgets, ειδοποιήσεις", Icons.Rounded.Folder),
     Section("drawer", "Συρτάρι εφαρμογών", "Στυλ, χρώματα, αναζήτηση, κρυφές εφαρμογές", Icons.Rounded.Apps),
+    Section("glass", "Γυαλί (Liquid glass)", "Γυάλινο περιβάλλον, σκούρο/frosted, θόλωμα, διάθλαση", Icons.Rounded.AutoAwesome),
     Section("dash", "Ταμπλό συστήματος", "Τίτλος, χρώμα, μέγεθος, περιεχόμενο", Icons.Rounded.Insights),
     Section("about", "Backup & σχετικά", "Αντίγραφο ρυθμίσεων, προεπιλογή launcher", Icons.Rounded.Backup)
 )
@@ -152,6 +153,7 @@ fun SettingsScreen(
                     "drawer" -> DrawerSection(prefs, repo)
                     "folders" -> FoldersSection(prefs)
                     "dash" -> DashSection(prefs)
+                    "glass" -> GlassSection(activity, prefs)
                     "about" -> AboutSection(activity, prefs)
                 }
                 Spacer(Modifier.height(40.dp))
@@ -436,6 +438,41 @@ private fun DrawerSection(p: Prefs, repo: AppRepository) {
             Spacer(Modifier.width(12.dp))
             Text(app.label, color = Color.White, modifier = Modifier.weight(1f))
             Switch(app.key in p.hidden, { h -> p.hidden = if (h) p.hidden + app.key else p.hidden - app.key })
+        }
+    }
+}
+
+@Composable
+private fun GlassSection(activity: MainActivity, p: Prefs) {
+    Group("Γυαλί")
+    SwitchPref("Liquid glass σε όλο το περιβάλλον", p.glassOn, "Κάρτες, μενού, συρτάρι, dock, φάκελοι: θολή ταπετσαρία με ζωντανό χρώμα και φωτεινή ακμή") { p.glassOn = it }
+    if (p.glassOn) {
+        ChoicePref("Στυλ", listOf("dark", "frost", "clear"),
+            when { p.glassDark >= 60 -> "dark"; p.glassFrost >= 70 -> "frost"; p.glassDark <= 25 && p.glassFrost <= 35 -> "clear"; else -> "" },
+            { when (it) { "dark" -> "Σκούρο"; "frost" -> "Frosted"; else -> "Καθαρό" } }) {
+            when (it) {
+                "dark" -> { p.glassDark = 70; p.glassFrost = 60; p.glassRefract = 55 }
+                "frost" -> { p.glassDark = 35; p.glassFrost = 90; p.glassRefract = 45 }
+                else -> { p.glassDark = 15; p.glassFrost = 25; p.glassRefract = 80 }
+            }
+        }
+        SliderPref("Θόλωμα (frosted)", p.glassFrost, 0..100, "%") { p.glassFrost = it }
+        SliderPref("Σκουρότητα", p.glassDark, 0..100, "%") { p.glassDark = it }
+        SliderPref("Διάθλαση στις άκρες", p.glassRefract, 0..100, "%") { p.glassRefract = it }
+        if (!Glass.realWallpaper) {
+            Text(
+                "Για να φαίνεται η πραγματική ταπετσαρία μέσα στο γυαλί, το Android ζητάει πρόσβαση σε αρχεία. Χωρίς αυτήν, το γυαλί παίρνει τα χρώματα της ταπετσαρίας.",
+                color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp)
+            )
+            Text(
+                "Δώσε πρόσβαση στην ταπετσαρία", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                    runCatching {
+                        activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            android.net.Uri.parse("package:" + activity.packageName)))
+                    }
+                }.padding(vertical = 10.dp)
+            )
         }
     }
 }

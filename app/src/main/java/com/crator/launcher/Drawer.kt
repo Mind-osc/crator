@@ -268,9 +268,10 @@ fun AppDrawer(
             }
             .shadow(30.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black, spotColor = Color.Black)
             .clip(RoundedCornerShape(32.dp))
-            .background(Color(prefs.drawerColor).copy(alpha = prefs.drawerOpacity / 100f))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent)))
-            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(32.dp))
+            .then(if (Glass.enabled) Modifier.liquidGlass(RoundedCornerShape(32.dp), Color(prefs.drawerColor)) else Modifier
+                .background(Color(prefs.drawerColor).copy(alpha = prefs.drawerOpacity / 100f))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent)))
+                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(32.dp)))
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Box(

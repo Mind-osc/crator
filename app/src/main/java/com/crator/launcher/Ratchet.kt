@@ -37,7 +37,7 @@ class Ratchet(context: Context) {
 
     fun tick(haptic: Boolean, sound: Boolean) {
         val now = System.nanoTime()
-        if (now - lastAt < 18_000_000L) return // πάνω από ~55/δευτ. θα γινόταν βουητό
+        if (now - lastAt < 30_000_000L) return // πάνω από ~55/δευτ. θα γινόταν βουητό
         lastAt = now
         if (haptic) effect?.let { e -> runCatching { vib?.vibrate(e) } }
         if (sound && audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL) {

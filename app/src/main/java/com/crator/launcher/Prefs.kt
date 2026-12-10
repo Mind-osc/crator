@@ -177,6 +177,8 @@ class Prefs(private val context: Context) {
     var pages: List<Map<Int, String>>
         get() = if (landGrid) landPages else portPages
         set(v) { if (landGrid) landPages = v else portPages = v }
+    /** τελευταίες εφαρμογές που άνοιξαν από τον launcher (για την αναζήτηση) */
+    var recentApps by PrefState(loadList("recent_apps")) { saveList("recent_apps", it) }
     var hidden by PrefState(loadList("hidden").toSet()) { saveList("hidden", it.toList()) }
     var labels by PrefState(loadMap("labels_map")) { saveMap("labels_map", it) }
     var iconOverrides by PrefState(loadMap("icon_over")) { saveMap("icon_over", it) }
@@ -222,6 +224,11 @@ class Prefs(private val context: Context) {
     var dashScale by int("dash_scale", 100)
     /** πόσο ψηλά από το κάτω μέρος κάθεται ο πίνακας του ταμπλό (dp) */
     var dashLift by int("dash_lift", 0)
+    /** Liquid glass σε όλο το περιβάλλον */
+    var glassOn by bool("glass_on", false)
+    var glassFrost by int("glass_frost", 55)
+    var glassDark by int("glass_dark", 50)
+    var glassRefract by int("glass_refract", 60)
     /** κρ-κρ-κρ (δόνηση/ήχος) όσο γυρνάς προς το ταμπλό */
     var dashTickHaptic by bool("dash_tick_haptic", true)
     var dashTickSound by bool("dash_tick_sound", true)

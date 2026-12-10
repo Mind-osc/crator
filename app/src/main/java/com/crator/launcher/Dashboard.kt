@@ -497,8 +497,10 @@ fun Dashboard(
                             m[row[0]] = androidx.compose.ui.unit.IntRect(cx, y, cx + cw0, y + rh)
                         } else {
                             val hw = (cw0 - gapPx) / 2
+                            // μισή κάρτα μόνη της στη σειρά → στο κέντρο
+                            val sx0 = if (row.size == 1) cx + (cw0 - hw) / 2 else cx
                             row.forEachIndexed { c, id ->
-                                val x = cx + c * (hw + gapPx)
+                                val x = sx0 + c * (hw + gapPx)
                                 m[id] = androidx.compose.ui.unit.IntRect(x, y, x + hw, y + rh)
                             }
                         }
@@ -631,9 +633,10 @@ fun Dashboard(
                         .size(with(d1) { board.width.toDp() }, with(d1) { board.height.toDp() })
                         // χωρίς σκιά: κάτω από ημιδιάφανο φόντο η σκιά φαίνεται μέσα του σαν γκρίζες λωρίδες στα πλάγια
                         .clip(bs)
-                        .background(Color(prefs.dashColor).copy(alpha = prefs.dashOpacity / 100f))
-                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.045f), Color.Transparent)))
-                        .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.03f))), bs)
+                        .then(if (Glass.enabled) Modifier.liquidGlass(bs, Color(prefs.dashColor)) else Modifier
+                            .background(Color(prefs.dashColor).copy(alpha = prefs.dashOpacity / 100f))
+                            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.045f), Color.Transparent)))
+                            .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.03f))), bs))
                 )
             }
             // κάθε σειρά κουμπιών = μία μπάρα-κάψουλα (σαν τη μπάρα της Pinterest)
@@ -644,8 +647,8 @@ fun Dashboard(
                         .size(with(d2) { r.width.toDp() }, with(d2) { r.height.toDp() })
                         .shadow(10.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black)
-                        .border(0.6.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(50))
+                        .then(if (Glass.enabled) Modifier.liquidGlass(RoundedCornerShape(50)) else Modifier
+                            .background(Color.Black).border(0.6.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(50)))
                 )
             }
             if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

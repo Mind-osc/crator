@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -219,6 +220,39 @@ fun SearchScreen(
                 ActionRow(Icons.Rounded.Shop, "«${q.trim()}»", "Αναζήτηση στο Play Store", false) {
                     Actions.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(q.trim()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     onClose()
+                }
+            }
+        }
+        // Πρόσφατες εφαρμογές (όταν δεν έχεις γράψει τίποτα)
+        val recent = remember(apps, prefs.recentApps, prefs.hidden) {
+            val byKey = apps.associateBy { it.key }
+            prefs.recentApps.mapNotNull { byKey[it] }.filter { it.key !in prefs.hidden }.take(prefs.drawerCols.coerceIn(4, 6))
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            q.isBlank() && recent.isNotEmpty(),
+            enter = androidx.compose.animation.fadeIn(Motion.lively(Motion.sheet)) + androidx.compose.animation.expandVertically(Motion.lively(Motion.sheet)),
+            exit = androidx.compose.animation.fadeOut(Motion.snappy(Motion.sheet)) + androidx.compose.animation.shrinkVertically(Motion.snappy(Motion.sheet))
+        ) {
+            Column(
+                Modifier.padding(horizontal = 14.dp).fillMaxWidth()
+                    .smokedGlass(RoundedCornerShape(28.dp), alpha = prefs.drawerOpacity / 100f, tint = Color(prefs.drawerColor))
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+            ) {
+                Title("Πρόσφατες")
+                Row(Modifier.fillMaxWidth()) {
+                    recent.forEach { a ->
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                                .combinedClickable(onClick = { onLaunch(a, null) }, onLongClick = { onLong(a) })
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AppIcon(a, 46.dp, prefs)
+                            Spacer(Modifier.height(5.dp))
+                            Text(a.label, color = Smoke.pearl, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+                        }
+                    }
                 }
             }
         }

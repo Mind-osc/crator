@@ -249,8 +249,7 @@ internal fun LiveCard(modifier: Modifier = Modifier, content: @Composable androi
     Column(
         modifier.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .background(Color.Black)
-            .border(0.6.dp, Color.White.copy(alpha = 0.06f), shape)
+            .then(if (Glass.enabled) Modifier.liquidGlass(shape) else Modifier.background(Color.Black).border(0.6.dp, Color.White.copy(alpha = 0.06f), shape))
             .padding(horizontal = 12.dp, vertical = 9.dp),
         content = content
     )

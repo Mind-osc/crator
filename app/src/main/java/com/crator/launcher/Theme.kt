@@ -121,7 +121,7 @@ fun Modifier.smokedGlass(
     alpha: Float = 0.62f,
     tint: Color = Smoke.tint,
     edge: Boolean = true
-): Modifier = this
+): Modifier = if (Glass.enabled) this.clip(shape).liquidGlass(shape, tint, edge = edge) else this
     .clip(shape)
     .background(tint.copy(alpha = alpha))
     .background(
