@@ -58,6 +58,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -165,6 +167,7 @@ fun AppDrawer(
     }
     // Φάκελος που ανοίγει «μέσα» στο συρτάρι (σπρώχνει τα από κάτω), όχι φούσκα
     var openId by remember { mutableStateOf<String?>(null) }
+    var folderCellH by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var shownId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(openId) {
         if (openId == null) { kotlinx.coroutines.delay(260); if (openId == null) shownId = null }
@@ -300,9 +303,9 @@ fun AppDrawer(
                 ) { i, e ->
                     if (e is DrawerEntry.P) {
                         val fi = gridList.indexOfFirst { it is DrawerEntry.F && it.id == e.id }
-                        InlineFolder(e.folder, byKey, prefs, openId == e.id, labelColor, col = if (fi >= 0) fi % prefs.drawerCols else -1,
+                        InlineFolder(e.folder, byKey, prefs, openId == e.id, labelColor, col = if (fi >= 0) fi % prefs.drawerCols else -1, cellH = folderCellH,
                             onLaunch = { a, b -> onLaunch(a, b) }, onLong = onLong,
-                            modifier = Modifier.animateItemPlacement())
+                            modifier = Modifier.animateItemPlacement().zIndex(-1f))
                         return@itemsIndexed
                     }
                     val hover by androidx.compose.animation.core.animateFloatAsState(if (hoverKey == e.key) 1f else 0f, Motion.lively(Motion.drag), label = "dh")
@@ -319,30 +322,7 @@ fun AppDrawer(
                         val col = i % prefs.drawerCols
                         val lastCol = col == prefs.drawerCols - 1
                         Box(
-                            Modifier.fillMaxWidth().drawBehind {
-                                if (tab <= 0.01f) return@drawBehind
-                                val c = Color.White.copy(alpha = 0.09f * tab)
-                                // η καρτέλα αγκαλιάζει τον κύκλο του φακέλου και «χύνεται» με φαρδιές καμπύλες στο τετράγωνο
-                                val cx = size.width / 2f
-                                val iconR = prefs.drawerIconSize.dp.toPx() / 2f
-                                val cy = 4.dp.toPx() + iconR
-                                val rr = (iconR + 7.dp.toPx()).coerceAtMost(cx - 1f)
-                                val bottom = size.height + 2.dp.toPx() + 0.5f
-                                val flare = 26.dp.toPx()
-                                val lx = if (col == 0) 2.dp.toPx() else (cx - rr - flare)
-                                val rx = if (lastCol) size.width - 2.dp.toPx() else (cx + rr + flare)
-                                val p = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(lx, bottom)
-                                    // αριστερά: από το τετράγωνο ανεβαίνει μαλακά ως την εφαπτομένη του κύκλου
-                                    cubicTo(cx - rr, bottom, cx - rr, bottom - (bottom - cy) * 0.35f, cx - rr, cy)
-                                    // πάνω: ακριβώς ο κύκλος
-                                    arcTo(androidx.compose.ui.geometry.Rect(cx - rr, cy - rr, cx + rr, cy + rr), 180f, 180f, false)
-                                    // δεξιά: συμμετρικά
-                                    cubicTo(cx + rr, bottom - (bottom - cy) * 0.35f, cx + rr, bottom, rx, bottom)
-                                    close()
-                                }
-                                drawPath(p, c)
-                            },
+                            Modifier.fillMaxWidth().onSizeChanged { if (e is DrawerEntry.F) folderCellH = it.height },
                             contentAlignment = Alignment.TopCenter
                         ) {
                             if (hover > 0.01f) Box(
@@ -413,46 +393,90 @@ private fun InlineFolder(
     open: Boolean,
     labelColor: Color,
     col: Int = -1,
+    cellH: Int = 0,
     onLaunch: (AppInfo, android.graphics.Rect?) -> Unit,
     onLong: (AppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
     state.targetState = open
+    val tab by androidx.compose.animation.core.animateFloatAsState(if (open) 1f else 0f, Motion.lively(Motion.sheet), label = "tab")
+    val cols = prefs.drawerCols.coerceAtLeast(1)
+    val last = col == cols - 1
+    val fill = Color.White.copy(alpha = 0.09f)
+    // Η καρτέλα ζωγραφίζεται ΑΠΟ το τετράγωνο (ίδιο σύστημα συντεταγμένων → οι άκρες συμπίπτουν ακριβώς):
+    // αγκαλιάζει το εικονίδιο του φακέλου με κενό g (ομόκεντρη γωνία) και κατεβαίνει με S-καμπύλη.
+    // Στην πρώτη/τελευταία στήλη η πλευρά πέφτει ίσια, συνεχόμενη με την άκρη του τετραγώνου.
+    Box(
+        modifier.fillMaxWidth().drawBehind {
+            if (tab <= 0.01f || col < 0 || cellH <= 0) return@drawBehind
+            val inset = 2.dp.toPx()
+            val cw = size.width / cols
+            val s = prefs.drawerIconSize.dp.toPx()
+            val cx = col * cw + cw / 2f
+            val iconTop = -(cellH + 2.dp.toPx()) + 4.dp.toPx()
+            val g = minOf(10.dp.toPx(), (cw - s) / 2f - 3.dp.toPx()).coerceAtLeast(4.dp.toPx())
+            val left = if (col == 0) inset else cx - s / 2f - g
+            val right = if (last) size.width - inset else cx + s / 2f + g
+            val top = iconTop - g
+            val r = s * 0.3f + g
+            val reach = 18.dp.toPx()
+            val c = fill.copy(alpha = fill.alpha * tab)
+            val p = androidx.compose.ui.graphics.Path().apply {
+                if (col == 0) moveTo(left, 0f) else {
+                    moveTo(left - reach, 0f)
+                    cubicTo(left - reach * 0.35f, 0f, left, -reach * 0.35f, left, -reach)
+                }
+                lineTo(left, top + r)
+                cubicTo(left, top + r * 0.45f, left + r * 0.45f, top, left + r, top)
+                lineTo(right - r, top)
+                cubicTo(right - r * 0.45f, top, right, top + r * 0.45f, right, top + r)
+                if (last) lineTo(right, 0f) else {
+                    lineTo(right, -reach)
+                    cubicTo(right, -reach * 0.35f, right + reach * 0.35f, 0f, right + reach, 0f)
+                }
+                close()
+            }
+            drawPath(p, c)
+        }
+    ) {
     androidx.compose.animation.AnimatedVisibility(
         state,
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         enter = androidx.compose.animation.expandVertically(Motion.lively(Motion.sheet), expandFrom = Alignment.Top) +
             androidx.compose.animation.fadeIn(Motion.lively(Motion.sheet)),
         exit = androidx.compose.animation.shrinkVertically(Motion.snappy(Motion.sheet), shrinkTowards = Alignment.Top) +
             androidx.compose.animation.fadeOut(Motion.snappy(Motion.sheet))
     ) {
         val apps = f.apps.mapNotNull { byKey[it] }
-        val cols = prefs.drawerCols.coerceAtLeast(1)
-        // ίδιο χρώμα με την καρτέλα του εικονιδίου, χωρίς περίγραμμα, ώστε να φαίνονται ένα κομμάτι
-        val last = col == prefs.drawerCols - 1
         val shape = RoundedCornerShape(
             topStart = if (col == 0) 0.dp else 24.dp, topEnd = if (last) 0.dp else 24.dp,
             bottomStart = 24.dp, bottomEnd = 24.dp
         )
-        Column(
-            Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 6.dp)
-                .clip(shape)
-                .background(Color.White.copy(alpha = 0.09f))
-                .padding(vertical = 10.dp)
-        ) {
-            if (apps.isEmpty()) Text("Άδειος φάκελος", color = Smoke.mist, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
-            apps.chunked(cols).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { a ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                            AppCell(a, prefs, prefs.drawerIconSize.dp, true, { onLaunch(a, it) }, { onLong(a) }, labelColor = labelColor)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 6.dp)) {
+            // ισομετρικό: κενό πάνω/κάτω = κενό εικονιδίου από την άκρη (μισό κελί − μισό εικονίδιο)
+            val side = ((maxWidth / cols) - prefs.drawerIconSize.dp) / 2
+            val v = (side - 2.dp).coerceAtLeast(4.dp)
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(shape)
+                    .background(fill)
+                    .padding(vertical = v)
+            ) {
+                if (apps.isEmpty()) Text("Άδειος φάκελος", color = Smoke.mist, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                apps.chunked(cols).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { a ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                AppCell(a, prefs, prefs.drawerIconSize.dp, true, { onLaunch(a, it) }, { onLong(a) }, labelColor = labelColor)
+                            }
                         }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
     }
 }
 

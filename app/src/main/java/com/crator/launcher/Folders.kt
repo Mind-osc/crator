@@ -61,7 +61,8 @@ fun folderBg(f: Folder, prefs: Prefs): Color =
 
 @Composable
 fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, modifier: Modifier = Modifier) {
-    val shape = shapeFor(if (prefs.iconShape == IconShape.Original) IconShape.Circle else prefs.iconShape, prefs.iconCorner)
+    // ο φάκελος παίρνει το σχήμα των εικονιδίων (squircle όπως του συστήματος), όχι κύκλο
+    val shape = shapeFor(if (prefs.iconShape == IconShape.Original) IconShape.Squircle else prefs.iconShape, prefs.iconCorner)
     val apps = f.apps.mapNotNull { byKey[it] }
     Box(
         modifier.size(size)
@@ -70,10 +71,11 @@ fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, m
         contentAlignment = Alignment.Center
     ) {
         when (prefs.folderStyle) {
-            FolderStyle.Grid -> Column(Modifier.padding(size * 0.14f), verticalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+            // ισομετρικό πλέγμα 2×2: ίδιο κενό από την άκρη και ανάμεσα (8%), μεγαλύτερα εικονίδια (38%)
+            FolderStyle.Grid -> Column(Modifier.size(size).padding(size * 0.08f), verticalArrangement = Arrangement.spacedBy(size * 0.08f)) {
                 apps.take(4).chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
-                        row.forEach { AppIcon(it, size * 0.33f, prefs) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(size * 0.08f)) {
+                        row.forEach { AppIcon(it, size * 0.38f, prefs) }
                     }
                 }
             }
