@@ -250,7 +250,8 @@ internal fun PageIndicator(pager: PagerState, dash: Boolean) {
 
 @Composable
 fun SearchPill(prefs: Prefs, modifier: Modifier = Modifier, onVoice: (() -> Unit)? = null, onClick: () -> Unit) {
-    val h = prefs.searchHeight.dp
+    // 50% του ύψους, με γράμματα και εικονίδιο αναλογικά
+    val h = searchPillH(prefs)
     val tc = Color(prefs.searchTextColor)
     // στο 50% του πλάτους, στο κέντρο
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -264,12 +265,54 @@ fun SearchPill(prefs: Prefs, modifier: Modifier = Modifier, onVoice: (() -> Unit
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(androidx.compose.material.icons.Icons.Rounded.Search, null, tint = tc, modifier = Modifier.size((h.value * 0.45f).dp))
-        Spacer(Modifier.width(10.dp))
-        Text("Αναζήτηση", color = tc, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text("Αναζήτηση", color = tc, fontSize = (h.value * 0.42f).sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
         if (onVoice != null) Icon(
             Icons.Rounded.Mic, "Φωνητική αναζήτηση", tint = tc,
             modifier = Modifier.size((h.value * 0.45f).dp).clip(CircleShape).clickable(onClick = onVoice)
         )
     }
+    }
+}
+
+
+internal fun searchPillH(prefs: Prefs) = (prefs.searchHeight * 0.5f).coerceAtLeast(22f).dp
+
+/**
+ * Σχήμα dock με «καρτέλα» για τη μπάρα αναζήτησης: το σώμα κάτω στο πλάτος του dock και από πάνω
+ * ανεβαίνει μόνο γύρω από την αναζήτηση, με μαλακές S-καμπύλες (όχι ίσια γωνία στα πλάγια).
+ */
+class DockTabShape(
+    private val tabW: (Float) -> Float, private val tabH: Float,
+    private val bodyR: Float, private val tabR: Float, private val reach: Float
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val w = size.width; val hh = size.height
+        val th = tabH.coerceAtMost(hh / 2f)
+        val tw = tabW(w).coerceIn(2 * tabR, w - 2 * bodyR - 2 * reach)
+        val x0 = (w - tw) / 2f; val x1 = x0 + tw
+        val R = bodyR.coerceAtMost((hh - th) / 2f)
+        val rt = tabR.coerceAtMost(th)
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, th + R)
+            cubicTo(0f, th + R * 0.45f, R * 0.45f, th, R, th)
+            lineTo(x0 - reach, th)
+            // S-καμπύλη προς τα πάνω ως την καρτέλα
+            cubicTo(x0 - reach * 0.35f, th, x0, th - (th - rt) * 0.2f, x0, (th + rt) / 2f)
+            lineTo(x0, rt)
+            cubicTo(x0, rt * 0.45f, x0 + rt * 0.55f, 0f, x0 + rt, 0f)
+            lineTo(x1 - rt, 0f)
+            cubicTo(x1 - rt * 0.55f, 0f, x1, rt * 0.45f, x1, rt)
+            lineTo(x1, (th + rt) / 2f)
+            cubicTo(x1, th - (th - rt) * 0.2f, x1 + reach * 0.35f, th, x1 + reach, th)
+            lineTo(w - R, th)
+            cubicTo(w - R * 0.45f, th, w, th + R * 0.45f, w, th + R)
+            lineTo(w, hh - R)
+            cubicTo(w, hh - R * 0.45f, w - R * 0.45f, hh, w - R, hh)
+            lineTo(R, hh)
+            cubicTo(R * 0.45f, hh, 0f, hh - R * 0.45f, 0f, hh - R)
+            close()
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(p)
     }
 }

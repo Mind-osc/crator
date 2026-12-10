@@ -141,7 +141,23 @@ internal fun Dock(
     // γυάλινο dock: πάντα μέσα στην οθόνη, με περιθώρια και στρογγυλές γωνίες (όχι κολλημένο στις άκρες)
     val outer = if (glassDock && style != DockStyle.Island)
         Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth() else outer0
-    val shape = if (glassDock) RoundedCornerShape(maxOf(prefs.dockCorner, 30).dp) else shape0
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val shape: androidx.compose.ui.graphics.Shape = when {
+        // γυάλινο dock με την αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα
+        glassDock && prefs.searchPos == SearchPos.InDock -> with(dens) {
+            val pillH = searchPillH(prefs).toPx()
+            val inner = (8.dp + 6.dp).toPx() // padding dock + μπάρας
+            DockTabShape(
+                tabW = { w -> (w - 2 * inner) * 0.5f + 2 * 10.dp.toPx() },
+                tabH = 10.dp.toPx() + pillH + 6.dp.toPx(),
+                bodyR = maxOf(prefs.dockCorner, 30).dp.toPx(),
+                tabR = pillH / 2f + 10.dp.toPx(),
+                reach = 30.dp.toPx()
+            )
+        }
+        glassDock -> RoundedCornerShape(maxOf(prefs.dockCorner, 30).dp)
+        else -> shape0
+    }
     val bg = if (glassDock) Modifier.clip(shape).liquidGlass(shape, Color(prefs.dockColor)) // Liquid glass μπάρα κάτω
     else when (style) {
         DockStyle.Minimal, DockStyle.Arc -> Modifier
