@@ -279,7 +279,7 @@ fun AppDrawer(
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Box(
-            Modifier.fillMaxWidth().height(26.dp).pointerInput(Unit) {
+            Modifier.fillMaxWidth().height(16.dp).pointerInput(Unit) { // λαβή πιο κοντά στην κορυφή
                 var t = 0f
                 detectVerticalDragGestures(onDragStart = { t = 0f }, onDragEnd = { if (t > 56) closeDrawer() }) { c, dy -> t += dy; c.consume() }
             },
@@ -293,8 +293,9 @@ fun AppDrawer(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(prefs.drawerCols),
                 state = gridState,
-                modifier = Modifier.weight(1f).nestedScroll(conn).topCurveFade(),
-                contentPadding = PaddingValues(6.dp, 4.dp, 6.dp, 16.dp),
+                // τα εικονίδια ανεβαίνουν ως τη λαβή· το σβήσιμο φαίνεται μόνο όταν υπάρχει περιεχόμενο να κυλήσει
+                modifier = Modifier.weight(1f).nestedScroll(conn).topCurveFade(topOn = { gridState.canScrollBackward }, bottomOn = { gridState.canScrollForward }),
+                contentPadding = PaddingValues(6.dp, 8.dp, 6.dp, 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(
@@ -485,7 +486,7 @@ private fun InlineFolder(
  * Τα εικονίδια σβήνουν απαλά στο πάνω μέρος, ακολουθώντας τις καμπύλες του συρταριού
  * (οι γωνίες σβήνουν σε τόξο, όχι σε ίσια γραμμή).
  */
-private fun Modifier.topCurveFade(radius: androidx.compose.ui.unit.Dp = 26.dp, fade: androidx.compose.ui.unit.Dp = 34.dp): Modifier = this
+private fun Modifier.topCurveFade(radius: androidx.compose.ui.unit.Dp = 26.dp, fade: androidx.compose.ui.unit.Dp = 34.dp, topOn: () -> Boolean = { true }, bottomOn: () -> Boolean = { true }): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -495,6 +496,7 @@ private fun Modifier.topCurveFade(radius: androidx.compose.ui.unit.Dp = 26.dp, f
         val stops = arrayOf(0f to Color.Black, ((r - f) / r).coerceAtLeast(0f) to Color.Black, 1f to Color.Transparent)
         // ίδιο σβήσιμο πάνω ΚΑΙ κάτω (καθρέφτης): μέση κάθετα, γωνίες σε τόξο
         for (bottom in booleanArrayOf(false, true)) {
+            if (if (bottom) !bottomOn() else !topOn()) continue
             val y0 = if (bottom) size.height - r else 0f
             drawRect(
                 if (bottom) Brush.verticalGradient(0f to Color.Black, 1f - f / r to Color.Black, 1f to Color.Transparent, startY = y0, endY = size.height)
