@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -289,7 +290,7 @@ fun AppDrawer(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(prefs.drawerCols),
                 state = gridState,
-                modifier = Modifier.weight(1f).nestedScroll(conn),
+                modifier = Modifier.weight(1f).nestedScroll(conn).topCurveFade(),
                 contentPadding = PaddingValues(6.dp, 4.dp, 6.dp, 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -454,3 +455,30 @@ private fun InlineFolder(
         }
     }
 }
+
+
+/**
+ * Τα εικονίδια σβήνουν απαλά στο πάνω μέρος, ακολουθώντας τις καμπύλες του συρταριού
+ * (οι γωνίες σβήνουν σε τόξο, όχι σε ίσια γραμμή).
+ */
+private fun Modifier.topCurveFade(radius: androidx.compose.ui.unit.Dp = 26.dp, fade: androidx.compose.ui.unit.Dp = 34.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val r = radius.toPx().coerceAtMost(size.width / 2f); val f = fade.toPx().coerceAtMost(r)
+        val dstIn = androidx.compose.ui.graphics.BlendMode.DstIn
+        // μέση: κάθετο σβήσιμο
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, f / r to Color.Black, 1f to Color.Black, startY = 0f, endY = r),
+            topLeft = androidx.compose.ui.geometry.Offset(r, 0f), size = androidx.compose.ui.geometry.Size(size.width - 2 * r, r), blendMode = dstIn
+        )
+        // γωνίες: σβήσιμο σε τόξο (απόσταση από την καμπύλη)
+        val stops = arrayOf(0f to Color.Black, ((r - f) / r).coerceAtLeast(0f) to Color.Black, 1f to Color.Transparent)
+        for (cx in floatArrayOf(r, size.width - r)) {
+            val left = if (cx < size.width / 2) 0f else size.width - r
+            drawRect(
+                Brush.radialGradient(*stops, center = androidx.compose.ui.geometry.Offset(cx, r), radius = r),
+                topLeft = androidx.compose.ui.geometry.Offset(left, 0f), size = androidx.compose.ui.geometry.Size(r, r), blendMode = dstIn
+            )
+        }
+    }

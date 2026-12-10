@@ -514,7 +514,8 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val recede by androidx.compose.animation.core.animateFloatAsState(
         when {
             overlay == Overlay.Widgets -> 0.9f
-            folderOpen != null || anySheet -> 0.95f
+            // το μενού της σελίδας μόνο θολώνει την αρχική, δεν τη ζουμάρει
+            (folderOpen != null || anySheet) && !homeMenu -> 0.95f
             drag.active && drag.moved -> 0.97f
             else -> 1f
         }, Motion.lively(Motion.overlay), label = "recede"
