@@ -264,7 +264,8 @@ fun Dashboard(
                 }
                 drawPath(p, Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0f))), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
             }
-            Column(
+            // εικονίδιο ακριβώς στο κέντρο της κάψουλας· η τελεία επιλογής δεν πιάνει χώρο από κάτω
+            Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
                     .clickable(interactionSource = src, indication = null, enabled = !editMode) {
                         when {
@@ -272,14 +273,13 @@ fun Dashboard(
                             act != null -> act.run(ctx)
                         }
                     },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                contentAlignment = Alignment.Center
             ) {
                 when {
                     app != null -> AppIcon(app, 34.dp, prefs)
                     act != null -> Icon(act.icon, null, tint = fg, modifier = Modifier.size(32.dp))
                 }
-                Box(Modifier.padding(top = 3.dp).size(4.dp).graphicsLayer { alpha = sel; scaleX = sel; scaleY = sel }.clip(CircleShape).background(accent))
+                Box(Modifier.offset(y = 22.dp).size(4.dp).graphicsLayer { alpha = sel; scaleX = sel; scaleY = sel }.clip(CircleShape).background(accent))
             }
         }
     }
