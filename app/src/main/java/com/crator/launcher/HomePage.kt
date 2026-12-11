@@ -133,6 +133,10 @@ internal fun HomePage(
     onSearch: () -> Unit,
     onSettings: (String?) -> Unit,
     bottomPad: androidx.compose.ui.unit.Dp = 0.dp,
+    /** χώρος για dock στο πλάι/πάνω: τα εικονίδια απομακρύνονται από αυτό */
+    startPad: androidx.compose.ui.unit.Dp = 0.dp,
+    endPad: androidx.compose.ui.unit.Dp = 0.dp,
+    topPad: androidx.compose.ui.unit.Dp = 0.dp,
     editCell: Int? = null,
     onEditCell: (Int?) -> Unit = {},
     onRemoveWidget: (Int) -> Unit = {},
@@ -149,7 +153,7 @@ internal fun HomePage(
         }
     } else null
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(start = startPad, end = endPad, top = topPad)) {
         if (index == 0 && prefs.clockStyle != ClockStyle.Hidden) ClockHeader(prefs)
         BoxWithConstraints(
             Modifier

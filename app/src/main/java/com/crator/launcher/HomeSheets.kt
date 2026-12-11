@@ -511,7 +511,7 @@ object DockMove { var active by androidx.compose.runtime.mutableStateOf(false) }
  * Σε λειτουργία μετακίνησης το σέρνεις και όταν αφήσεις κολλάει στην πιο κοντινή άκρη.
  */
 @Composable
-internal fun FloatingDock(prefs: Prefs, drag: DragState, fade: () -> Float, content: @Composable (Float) -> Unit) {
+internal fun FloatingDock(prefs: Prefs, drag: DragState, fade: () -> Float, onThickness: (Int) -> Unit = {}, content: @Composable (Float) -> Unit) {
     val edge = prefs.dockEdge.coerceIn(0, 3)
     val rot = when (edge) { 1 -> -90f; 2 -> 180f; 3 -> 90f; else -> 0f }
     drag.dockAxis = when (edge) { 1 -> 3; 2 -> 1; 3 -> 2; else -> 0 }
@@ -531,6 +531,7 @@ internal fun FloatingDock(prefs: Prefs, drag: DragState, fade: () -> Float, cont
             val p = ms[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = long.coerceAtLeast(1), maxHeight = H))
             layout(W, H) {
                 val w = p.width.toFloat(); val h = p.height.toFloat()
+                onThickness(p.height)
                 val a = prefs.dockAlong / 1000f
                 val alongV = (topInset + a * (H - topInset)).coerceIn(topInset + w / 2f, maxOf(topInset + w / 2f, H - w / 2f))
                 val alongH = (a * W).coerceIn(w / 2f, maxOf(w / 2f, W - w / 2f))

@@ -192,6 +192,12 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val anySheet = sheetApp != null || folderOpen != null || folderSheet != null || widgetSheet != null || homeMenu
 
     val floatDock = prefs.dockEdge != 0 || DockMove.active
+    // το dock στο πλάι/πάνω «σπρώχνει» τα εικονίδια της αρχικής (ομαλά), για να μην κρύβεται τίποτα
+    var dockThick by remember { mutableStateOf(0) }
+    val thickDp = with(androidx.compose.ui.platform.LocalDensity.current) { dockThick.toDp() }
+    val padStart by androidx.compose.animation.core.animateDpAsState(if (prefs.dockEdge == 3) thickDp else 0.dp, label = "padS")
+    val padEnd by androidx.compose.animation.core.animateDpAsState(if (prefs.dockEdge == 1) thickDp else 0.dp, label = "padE")
+    val padTop by androidx.compose.animation.core.animateDpAsState(if (prefs.dockEdge == 2) thickDp else 0.dp, label = "padT")
     if (!floatDock) drag.dockAxis = 0
     LaunchedEffect(DockMove.active) {
         if (DockMove.active) {
@@ -640,6 +646,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                             onSearch = { openSearch() },
                             onSettings = ::openSettings,
                             bottomPad = barH,
+                            startPad = padStart, endPad = padEnd, topPad = padTop,
                             editCell = widgetSheet?.takeIf { it.first == idx }?.second,
                             onEditCell = { c -> widgetSheet = if (c == null) null else idx to c },
                             editing = homeEdit,
@@ -682,7 +689,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
             )
             }
             // dock σε άλλη άκρη ή σε μετακίνηση: αιωρείται πάνω από την αρχική οθόνη
-            if (floatDock) FloatingDock(prefs, drag, fade = {
+            if (floatDock) FloatingDock(prefs, drag, onThickness = { if (it != dockThick) dockThick = it }, fade = {
                 val pos = pager.currentPage + pager.currentPageOffsetFraction
                 if (DockMove.active || !prefs.dashboardEnabled) 0f else (1f - pos).coerceIn(0f, 1f)
             }) { rot ->
