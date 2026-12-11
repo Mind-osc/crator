@@ -171,16 +171,16 @@ internal fun HomePage(
             val labelH = if (prefs.showLabels) with(LocalDensity.current) { (prefs.labelSize * 1.4f * prefs.labelLines).sp.toDp() } + 5.dp else 0.dp
             // το εικονίδιο πιάνει μόνο όσο είναι (+λίγο αέρα), όχι στρογγυλεμένο προς τα πάνω,
             // ώστε να μπαίνει κλιμακωτά και σφιχτά πάνω από άλλη σειρά
-            val baseIcon = minOf(prefs.iconSize.dp, cw - 10.dp)
+            val baseIcon = minOf(prefs.iconSize.dp, cw - 4.dp)
             val needH = baseIcon + labelH + 6.dp
             val span = if (prefs.fine <= 1) 1 else kotlin.math.round(needH / ch).toInt().coerceIn(1, prefs.gridRows) // μεγάλο εικονίδιο → πιάνει όσες λεπτές γραμμές χρειάζεται
             androidx.compose.runtime.SideEffect { if (prefs.appSpanY != span) prefs.appSpanY = span }
             // πραγματικό μέγιστο μέγεθος εικονιδίου με τις τωρινές στήλες/γραμμές (για τη γραμμή επεξεργασίας και τις ρυθμίσεις)
-            val maxNow = (if (prefs.fine > 1) cw - 10.dp else minOf(cw - 10.dp, ch - labelH - 10.dp)).value.toInt().coerceAtLeast(24)
+            val maxNow = (if (prefs.fine > 1) cw - 4.dp else minOf(cw - 4.dp, ch - labelH - 10.dp)).value.toInt().coerceAtLeast(24)
             androidx.compose.runtime.SideEffect { if (GridInfo.maxIcon != maxNow) GridInfo.maxIcon = maxNow }
             // οριζόντια το κελί είναι χαμηλό: το εικονίδιο μικραίνει ώστε να μην πατάει πάνω στο διπλανό
             val fitIcon = if (prefs.fine > 1 && !prefs.showLabels) (if (maxWidth > maxHeight) minOf(baseIcon, ch * prefs.fine * 1.45f) else baseIcon).coerceAtLeast(24.dp)
-                else minOf(prefs.iconSize.dp, ch * span - labelH - (if (prefs.fine > 1) 4.dp else 10.dp), cw - 10.dp).coerceAtLeast(24.dp)
+                else minOf(prefs.iconSize.dp, ch * span - labelH - (if (prefs.fine > 1) 4.dp else 10.dp), cw - 4.dp).coerceAtLeast(24.dp)
             // ενδιάμεσες γραμμές: τελείες-οδηγοί όσο σέρνεις
             if (prefs.fine > 1 && drag.active && drag.moved && drag.currentPage == index) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -269,12 +269,12 @@ internal fun HomePage(
             // δείχνει το μέγεθος που φαίνεται πραγματικά· στο όριο του κελιού το + δεν μεγαλώνει άλλο
             val maxI = GridInfo.maxIcon.takeIf { it > 0 } ?: 96
             EditStepper(Icons.Rounded.PhotoSizeSelectLarge, "Μέγεθος εικονιδίων", minOf(prefs.iconSize, maxI),
-                { prefs.iconSize = (minOf(prefs.iconSize, maxI) - 4).coerceAtLeast(24) }, { prefs.iconSize = (prefs.iconSize + 4).coerceAtMost(minOf(96, maxI)) },
+                { prefs.iconSize = (minOf(prefs.iconSize, maxI) - 2).coerceAtLeast(24) }, { prefs.iconSize = (prefs.iconSize + 2).coerceAtMost(minOf(96, maxI)) },
                 atMax = prefs.iconSize >= maxI)
             EditStepper(Icons.Rounded.TableRows, "Γραμμές", prefs.rows,
-                { prefs.rows = (prefs.rows - 1).coerceAtLeast(3) }, { prefs.rows = (prefs.rows + 1).coerceAtMost(12) })
+                { prefs.setGrid(prefs.cols, (prefs.rows - 1).coerceAtLeast(3)) }, { prefs.setGrid(prefs.cols, (prefs.rows + 1).coerceAtMost(12)) })
             EditStepper(Icons.Rounded.ViewColumn, "Στήλες", prefs.cols,
-                { prefs.cols = (prefs.cols - 1).coerceAtLeast(3) }, { prefs.cols = (prefs.cols + 1).coerceAtMost(7) })
+                { prefs.setGrid((prefs.cols - 1).coerceAtLeast(3), prefs.rows) }, { prefs.setGrid((prefs.cols + 1).coerceAtMost(7), prefs.rows) })
         }
         Box(
             Modifier.size(38.dp)

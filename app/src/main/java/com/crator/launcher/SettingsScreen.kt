@@ -259,8 +259,8 @@ fun ColorPref(title: String, color: Int, onChange: (Int) -> Unit) {
 @Composable
 private fun HomeSection(p: Prefs) {
     Group("Πλέγμα")
-    SliderPref("Στήλες", p.portCols, 3..7) { p.portCols = it }
-    SliderPref("Γραμμές", p.portRows, 3..12) { p.portRows = it }
+    SliderPref("Στήλες", p.cols, 3..7) { p.setGrid(it, p.rows) }
+    SliderPref("Γραμμές", p.rows, 3..12) { p.setGrid(p.cols, it) }
     SliderPref("Μέγεθος εικονιδίων", p.iconSize, 24..96, "dp") { p.iconSize = it }
     if (GridInfo.maxIcon > 0) Text(
         "Μέγιστο τώρα: ${GridInfo.maxIcon}dp (το όριο το βάζει το πλάτος της στήλης — λιγότερες στήλες = μεγαλύτερα εικονίδια)",

@@ -313,3 +313,48 @@ fun Prefs.pushMoves(page: Int, anchor: Int, sx: Int, sy: Int, exclude: Int?): Ma
     }
     return rs.filter { it.r != it.a0 / cl }.associate { it.a0 to (it.r * cl + it.c) }.ifEmpty { null }
 }
+
+/**
+ * Αλλαγή στηλών/γραμμών χωρίς να «γλιστράνε» τα εικονίδια: η θέση κρατιέται ως αριθμός κελιού,
+ * οπότε τη μετατρέπουμε σε (γραμμή, στήλη) με το ΠΑΛΙΟ πλέγμα και ξανά σε κελί με το ΝΕΟ.
+ * Οι γραμμές μετακινούνται αναλογικά (ό,τι ήταν κάτω-κάτω μένει κάτω), όσα δεν χωράνε πάνε στην πιο κοντινή ελεύθερη θέση.
+ */
+fun Prefs.setGrid(newCols: Int, newRows: Int) {
+    val oc = cols; val oR = gridRows
+    if (newCols == oc && newRows == rows) return
+    val f = fine.coerceIn(1, 4)
+    val nR = newRows * f + (f - 1)
+    val old = pages
+    // πρώτα αλλάζει το πλέγμα, μετά ξαναμπαίνουν τα στοιχεία με τους κανόνες του νέου
+    cols = newCols; rows = newRows
+    val nc = newCols
+    val out = old.map { m ->
+        val grid = Array(nR) { BooleanArray(nc) }
+        val res = LinkedHashMap<Int, String>()
+        fun free(r: Int, c: Int, sx: Int, sy: Int): Boolean {
+            if (r < 0 || c < 0 || r + sy > nR || c + sx > nc) return false
+            for (dy in 0 until sy) for (dx in 0 until sx) if (grid[r + dy][c + dx]) return false
+            return true
+        }
+        fun take(r: Int, c: Int, sx: Int, sy: Int) { for (dy in 0 until sy) for (dx in 0 until sx) grid[r + dy][c + dx] = true }
+        // widgets πρώτα (θέλουν περισσότερο χώρο), μετά εικονίδια, από πάνω προς τα κάτω
+        m.entries.sortedWith(compareBy({ !Item.isSized(it.value) }, { it.key / oc }, { it.key % oc })).forEach { (cell, item) ->
+            val (sx0, sy0) = spanOf(item)
+            val sx = sx0.coerceAtMost(nc); val sy = sy0.coerceAtMost(nR)
+            val r0 = cell / oc; val c0 = cell % oc
+            val tr = if (oR > 1) Math.round(r0 * (nR - 1).toFloat() / (oR - 1)).coerceIn(0, nR - sy) else 0
+            val tc = c0.coerceIn(0, nc - sx)
+            var best: Pair<Int, Int>? = null; var bd = Int.MAX_VALUE
+            for (r in 0..nR - sy) for (c in 0..nc - sx) {
+                if (!free(r, c, sx, sy)) continue
+                val d = (r - tr) * (r - tr) + (c - tc) * (c - tc) * 4
+                if (d < bd) { bd = d; best = r to c }
+            }
+            val b = best ?: return@forEach // δεν χωράει πουθενά σε αυτή τη σελίδα → μένει έξω (σπάνιο)
+            take(b.first, b.second, sx, sy)
+            res[b.first * nc + b.second] = item
+        }
+        res
+    }
+    pages = out
+}
