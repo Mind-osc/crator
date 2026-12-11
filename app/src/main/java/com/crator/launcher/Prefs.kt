@@ -142,6 +142,10 @@ class Prefs(private val context: Context) {
     var dockOpacity by int("dock_opacity", 45)
     var dockCorner by int("dock_corner", 30)
     var dockMargin by int("dock_margin", 12)
+    /** Άκρη του dock: 0 κάτω, 1 δεξιά (κάθετο), 2 πάνω, 3 αριστερά (κάθετο) */
+    var dockEdge by int("dock_edge", 0)
+    /** Θέση κατά μήκος της άκρης, 0..1000 (το κέντρο του dock) */
+    var dockAlong by int("dock_along", 500)
     var dockLabels by bool("dock_labels", false)
     var dockShadow by bool("dock_shadow", false)
 

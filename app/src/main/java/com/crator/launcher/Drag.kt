@@ -94,6 +94,8 @@ class DragState {
     var dockSize = 0
     val grids = HashMap<Int, GridGeom>()
     var dockRect: Rect? = null
+    /** σειρά θέσεων στο dock: 0 x↑ (κάτω), 1 x↓ (πάνω), 2 y↑ (αριστερά), 3 y↓ (δεξιά) */
+    var dockAxis = 0
     val dockSlots = HashMap<Int, Rect>()
     val zones = HashMap<String, Rect>()
 
@@ -165,7 +167,11 @@ class DragState {
         }
         dockRect?.let { r ->
             if (r.contains(p)) {
-                val idx = (0 until dockSize).count { i -> dockSlots[i]?.let { it.center.x < p.x } ?: false }
+                val idx = (0 until dockSize).count { i ->
+                    dockSlots[i]?.let {
+                        when (dockAxis) { 1 -> it.center.x > p.x; 2 -> it.center.y < p.y; 3 -> it.center.y > p.y; else -> it.center.x < p.x }
+                    } ?: false
+                }
                 return DropTarget.DockAt(idx)
             }
         }

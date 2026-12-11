@@ -191,6 +191,11 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     drag.currentPage = pager.currentPage - dashOffset
     val anySheet = sheetApp != null || folderOpen != null || folderSheet != null || widgetSheet != null || homeMenu
 
+    val floatDock = prefs.dockEdge != 0 || DockMove.active
+    if (!floatDock) drag.dockAxis = 0
+    LaunchedEffect(DockMove.active) { if (DockMove.active) { overlay = Overlay.None; sheetApp = null; folderOpen = null; folderSheet = null; widgetSheet = null; homeMenu = false } }
+    BackHandler(enabled = DockMove.active) { DockMove.active = false }
+
     fun closeAll() {
         overlay = Overlay.None; sheetApp = null; folderOpen = null; folderSheet = null; widgetSheet = null; homeMenu = false
     }
@@ -659,7 +664,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
             ) {
             if (prefs.pageIndicator) PageIndicator(pager, prefs.dashboardEnabled)
             if (prefs.searchPos == SearchPos.AboveDock) SearchPill(prefs, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), onVoice = { startVoice() }) { openSearch() }
-            Dock(
+            if (!floatDock) Dock(
                 prefs, byKey, drag,
                 onLaunch = ::openApp,
                 onFolder = ::openFolder,
@@ -669,6 +674,25 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                 },
                 onSearch = { openSearch() }
             )
+            }
+            // dock σε άλλη άκρη ή σε μετακίνηση: αιωρείται πάνω από την αρχική οθόνη
+            if (floatDock) FloatingDock(prefs, drag, fade = {
+                val pos = pager.currentPage + pager.currentPageOffsetFraction
+                if (prefs.dashboardEnabled) (1f - pos).coerceIn(0f, 1f) else 0f
+            }) { rot ->
+                Dock(
+                    prefs, byKey, drag,
+                    onLaunch = ::openApp,
+                    onFolder = ::openFolder,
+                    onItemLong = { i, item ->
+                        if (DockMove.active) return@Dock
+                        if (Item.isFolder(item)) beginDrag(item, DragSource.Dock(i)) { folderSheet = Item.folderId(item) }
+                        else byKey[item]?.let { app -> beginDrag(item, DragSource.Dock(i)) { sheetApp = app } }
+                    },
+                    onSearch = { openSearch() },
+                    floating = true,
+                    iconRot = -rot
+                )
             }
             }
         }

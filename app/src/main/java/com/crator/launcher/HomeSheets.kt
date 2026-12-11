@@ -46,6 +46,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
@@ -125,7 +127,9 @@ internal fun Dock(
     onLaunch: (AppInfo, android.graphics.Rect?) -> Unit,
     onFolder: (String, android.graphics.Rect?) -> Unit,
     onItemLong: (Int, String) -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
+    floating: Boolean = false,
+    iconRot: Float = 0f
 ) {
     val style = prefs.dockStyle
     val all = prefs.dock.withIndex().filter { (_, s) -> if (Item.isFolder(s)) prefs.folders.containsKey(Item.folderId(s)) else byKey.containsKey(s) }
@@ -185,6 +189,7 @@ internal fun Dock(
     @Composable
     fun cell(i: Int, item: String, mod: Modifier) {
         val m = Modifier.onGloballyPositioned { drag.dockSlots[i] = it.boundsInWindow() }.then(mod)
+            .graphicsLayer { rotationZ = iconRot } // κάθετο dock: τα εικονίδια μένουν όρθια
         if (Item.isFolder(item)) {
             prefs.folders[Item.folderId(item)]?.let { f ->
                 FolderCell(f, byKey, prefs, size, prefs.dockLabels, { b -> onFolder(Item.folderId(item), b) }, { onItemLong(i, item) }, m, pop = drag.recent == item)
@@ -197,7 +202,7 @@ internal fun Dock(
     }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalNoIconShadow provides glassDock) {
-    Box(Modifier.fillMaxWidth().onGloballyPositioned { drag.dockRect = it.boundsInWindow() }, contentAlignment = Alignment.Center) {
+    Box((if (floating) Modifier.wrapContentWidth() else Modifier.fillMaxWidth()).onGloballyPositioned { drag.dockRect = it.boundsInWindow() }, contentAlignment = Alignment.Center) {
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)
                 .then(if (hot) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), shape) else Modifier)
@@ -222,7 +227,7 @@ internal fun Dock(
                         Modifier.align(Alignment.TopStart).size(pw, with(dens) { hp.h.toDp() })
                             .smokedGlass(leftShape, alpha = 0.5f, capsule = leftCap).clickable(onClick = onSearch)
                     ) {
-                        Box(Modifier.align(Alignment.TopEnd).size(btn), contentAlignment = Alignment.Center) {
+                        Box(Modifier.align(Alignment.TopEnd).size(btn).graphicsLayer { rotationZ = iconRot }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(14.dp))
                         }
                     }
@@ -231,7 +236,7 @@ internal fun Dock(
                         Modifier.align(Alignment.TopEnd).size(pw, with(dens) { hp.h.toDp() })
                             .smokedGlass(rightShape, alpha = 0.5f, capsule = rightCap).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) }
                     ) {
-                        Box(Modifier.align(Alignment.TopStart).size(btn), contentAlignment = Alignment.Center) {
+                        Box(Modifier.align(Alignment.TopStart).size(btn).graphicsLayer { rotationZ = iconRot }, contentAlignment = Alignment.Center) {
                             Icon(
                                 if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
                                 "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(14.dp)
@@ -491,6 +496,80 @@ private fun SpanRow(label: String, minus: () -> Unit, plus: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).clickable(onClick = plus), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, null, tint = Color.White)
+        }
+    }
+}
+
+
+/** Λειτουργία μετακίνησης του dock (σύρσιμο με το δάχτυλο) */
+object DockMove { var active by androidx.compose.runtime.mutableStateOf(false) }
+
+/**
+ * Dock που «αιωρείται» σε όποια άκρη θέλεις (κάτω/δεξιά/πάνω/αριστερά) και σε όποια θέση κατά μήκος της.
+ * Δεξιά/αριστερά γυρίζει κάθετο (το λοφάκι με τα καμπύλα κουμπιά κοιτάει προς τα μέσα), τα εικονίδια μένουν όρθια.
+ * Σε λειτουργία μετακίνησης το σέρνεις και όταν αφήσεις κολλάει στην πιο κοντινή άκρη.
+ */
+@Composable
+internal fun FloatingDock(prefs: Prefs, drag: DragState, fade: () -> Float, content: @Composable (Float) -> Unit) {
+    val edge = prefs.dockEdge.coerceIn(0, 3)
+    val rot = when (edge) { 1 -> -90f; 2 -> 180f; 3 -> 90f; else -> 0f }
+    drag.dockAxis = when (edge) { 1 -> 3; 2 -> 1; 3 -> 2; else -> 0 }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val topInset = WindowInsets.statusBars.getTop(dens)
+    var dragOff by remember { mutableStateOf(Offset.Zero) }
+    val center = remember { floatArrayOf(0f, 0f, 0f, 0f) } // cx, cy, W, H
+    val moving = DockMove.active
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.ui.layout.Layout(
+            content = { Box { content(rot) } },
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade() }
+        ) { ms, c ->
+            val W = c.maxWidth; val H = c.maxHeight
+            val vertical = edge == 1 || edge == 3
+            val long = if (vertical) H - topInset else W
+            val p = ms[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = long.coerceAtLeast(1), maxHeight = H))
+            layout(W, H) {
+                val w = p.width.toFloat(); val h = p.height.toFloat()
+                val a = prefs.dockAlong / 1000f
+                val alongV = (topInset + a * (H - topInset)).coerceIn(topInset + w / 2f, maxOf(topInset + w / 2f, H - w / 2f))
+                val alongH = (a * W).coerceIn(w / 2f, maxOf(w / 2f, W - w / 2f))
+                var cx = when (edge) { 1 -> W - h / 2f; 3 -> h / 2f; else -> alongH }
+                var cy = when (edge) { 1, 3 -> alongV; 2 -> topInset + h / 2f; else -> H - h / 2f }
+                cx += dragOff.x; cy += dragOff.y
+                center[0] = cx; center[1] = cy; center[2] = W.toFloat(); center[3] = H.toFloat()
+                p.placeWithLayer((cx - w / 2f).toInt(), (cy - h / 2f).toInt()) { rotationZ = rot }
+            }
+        }
+        if (moving) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)).pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val cx = center[0]; val cy = center[1]; val W = center[2]; val H = center[3]
+                            // κολλάει στην πιο κοντινή άκρη
+                            val d = floatArrayOf(H - cy, W - cx, cy, cx)
+                            val e = d.indices.minBy { d[it] }
+                            prefs.dockEdge = e
+                            prefs.dockAlong = (if (e == 1 || e == 3) ((cy - topInset) / (H - topInset).coerceAtLeast(1f)) else cx / W.coerceAtLeast(1f))
+                                .coerceIn(0f, 1f).times(1000).toInt()
+                            dragOff = Offset.Zero
+                        },
+                        onDragCancel = { dragOff = Offset.Zero }
+                    ) { ch, amt -> ch.consume(); dragOff += amt }
+                }
+            )
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = with(dens) { topInset.toDp() } + 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Σύρε το dock σε όποια άκρη θέλεις", color = Color.White, fontSize = 14.sp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Τέλος", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.smokedGlass(RoundedCornerShape(22.dp), alpha = 0.7f)
+                        .clickable { DockMove.active = false }.padding(horizontal = 26.dp, vertical = 12.dp)
+                )
+            }
         }
     }
 }

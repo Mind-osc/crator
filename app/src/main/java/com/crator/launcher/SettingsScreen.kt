@@ -350,6 +350,13 @@ private fun DockSection(p: Prefs) {
     Group("Στυλ")
     ChoicePref("Στυλ dock", DockStyle.entries, p.dockStyle, { it.label }) { p.dockStyle = it }
     ChoicePref("Στοίχιση", DockAlign.entries, p.dockAlign, { it.label }) { p.dockAlign = it }
+    Group("Θέση")
+    ChoicePref("Άκρη", listOf(0, 1, 2, 3), p.dockEdge,
+        { when (it) { 1 -> "Δεξιά"; 2 -> "Πάνω"; 3 -> "Αριστερά"; else -> "Κάτω" } }) { p.dockEdge = it }
+    Text(
+        "Μετακίνηση με το δάχτυλο", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { DockMove.active = true }.padding(vertical = 10.dp)
+    )
     Group("Μέγεθος")
     SliderPref("Εφαρμογές", p.dockCount, 3..8) { p.dockCount = it }
     SliderPref("Μέγεθος εικονιδίων", p.dockIconSize, 32..80, "dp") { p.dockIconSize = it }
