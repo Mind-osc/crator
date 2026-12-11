@@ -261,6 +261,7 @@ private fun HomeSection(p: Prefs) {
     Group("Πλέγμα")
     SliderPref("Στήλες", p.portCols, 3..7) { p.portCols = it }
     SliderPref("Γραμμές", p.portRows, 3..12) { p.portRows = it }
+    SliderPref("Μέγεθος εικονιδίων", p.iconSize, 24..96, "dp") { p.iconSize = it }
     SwitchPref("Ξεχωριστό πλέγμα στο οριζόντιο", p.landColsPref > 0, "Δική του διάταξη εικονιδίων όταν γυρνάς το κινητό") {
         if (it) { p.landColsPref = 8; p.landRowsPref = 3 } else { p.landColsPref = 0; p.landRowsPref = 0 }
     }
@@ -309,7 +310,7 @@ private fun IconsSection(p: Prefs, repo: AppRepository) {
     }
     if (p.iconShape == IconShape.Rounded) SliderPref("Γωνίες", p.iconCorner, 0..50, "%") { p.iconCorner = it }
     Group("Μέγεθος & εμφάνιση")
-    SliderPref("Μέγεθος", p.iconSize, 32..84, "dp") { p.iconSize = it }
+    SliderPref("Μέγεθος", p.iconSize, 24..96, "dp") { p.iconSize = it }
     SliderPref("Κλίμακα μέσα στο σχήμα", p.iconScale, 60..140, "%") { p.iconScale = it }
     SliderPref("Αδιαφάνεια", p.iconOpacity, 20..100, "%") { p.iconOpacity = it }
     SliderPref("Κορεσμός χρώματος", p.iconSaturation, 0..200, "%") { p.iconSaturation = it }

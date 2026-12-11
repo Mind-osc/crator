@@ -698,7 +698,8 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                         alpha = 1f - d
                     }
             ) {
-            if (prefs.pageIndicator) PageIndicator(pager, prefs.dashboardEnabled)
+            // dock στο πλάι/πάνω: οι τελείες σελίδων δεν κρατάνε χώρο (το πλέγμα φτάνει ως κάτω)
+            if (prefs.pageIndicator && !floatDock) PageIndicator(pager, prefs.dashboardEnabled)
             if (prefs.searchPos == SearchPos.AboveDock) SearchPill(prefs, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), onVoice = { startVoice() }) { openSearch() }
             if (!floatDock) Dock(
                 prefs, byKey, drag,
@@ -711,6 +712,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                 onSearch = { openSearch() }
             )
             }
+            if (prefs.pageIndicator && floatDock) Box(Modifier.align(Alignment.BottomCenter)) { PageIndicator(pager, prefs.dashboardEnabled) }
             // dock σε άλλη άκρη ή σε μετακίνηση: αιωρείται πάνω από την αρχική οθόνη
             if (floatDock) FloatingDock(prefs, drag, onThickness = { if (it != dockThick) dockThick = it }, fade = {
                 val pos = pager.currentPage + pager.currentPageOffsetFraction

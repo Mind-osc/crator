@@ -152,7 +152,7 @@ class DragState {
     }
 
     fun target(): DropTarget? {
-        val p = pos
+        var p = pos
         zones.forEach { (id, r) -> if (r.contains(p)) return DropTarget.Zone(id) }
         if (drawerOpen) {
             val it = item
@@ -176,7 +176,9 @@ class DragState {
             }
         }
         val g = grids[currentPage] ?: return null
-        if (!g.rect.contains(p)) return null
+        // πάνω/κάτω από το πλέγμα (π.χ. στη λωρίδα των τελειών σελίδων) → πρώτη/τελευταία γραμμή, στη στήλη του δαχτύλου
+        if (p.x < g.rect.left || p.x > g.rect.right) return null
+        p = androidx.compose.ui.geometry.Offset(p.x, p.y.coerceIn(g.rect.top + 1f, g.rect.bottom - 1f))
         val cw = g.rect.width / g.cols; val ch = g.rect.height / g.rows
         val fx = (p.x - g.rect.left) / cw; val fy = (p.y - g.rect.top) / ch
         val c = fx.toInt().coerceIn(0, g.cols - 1)
