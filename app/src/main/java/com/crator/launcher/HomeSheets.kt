@@ -158,20 +158,12 @@ internal fun Dock(
     // στρογγυλά εικονίδια: κύκλος ή πακέτο εικονιδίων (συνήθως στρογγυλά)
     val round = prefs.iconShape == IconShape.Circle || (prefs.iconShape == IconShape.Original && prefs.iconPack.isNotEmpty())
     val bodyR = if (round) size / 2 + g else size * 0.3f + g
-    val btn = 26.dp // μικρά κουμπιά στο «λοφάκι»: αναζήτηση + φακός
+    val btn = 26.dp // πάχος των κουμπιών στο «λοφάκι»: αναζήτηση + φακός
+    // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 76dp το καθένα, οι άκρες χαμηλώνουν 9dp)
+    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 76.dp.toPx(), 9.dp.toPx()) } } else null
     val shape: androidx.compose.ui.graphics.Shape = when {
-        // η αναζήτηση μέσα: το φόντο ανεβαίνει μόνο γύρω από τη μπάρα, με κενό g ολόγυρα
-        iso && inDock -> with(dens) {
-            val b = btn.toPx()
-            val gp = g.toPx()
-            DockTabShape(
-                tabW = { _ -> 2 * b + 3 * gp },
-                tabH = gp + b,
-                bodyR = bodyR.toPx(),
-                tabR = b / 2f + gp, // ομόκεντρο με τα κυκλικά κουμπιά
-                reach = 64.dp.toPx() // φαρδύ, χαμηλό λοφάκι που σβήνει ομαλά στο σώμα
-            )
-        }
+        // η αναζήτηση μέσα: το φόντο ανεβαίνει γύρω από τα δύο καμπύλα κουμπιά, με κενό g ολόγυρα
+        hump != null -> with(dens) { remember(hump, bodyR) { hump.shape(bodyR.toPx()) } }
         iso -> RoundedCornerShape(bodyR)
         glassDock -> RoundedCornerShape(maxOf(prefs.dockCorner, 30).dp)
         else -> shape0
@@ -215,22 +207,36 @@ internal fun Dock(
                 // μόνο εικονίδια: αναζήτηση + φακός, κενό g ανάμεσα και ολόγυρα
                 val ctxT = androidx.compose.ui.platform.LocalContext.current
                 val torchOn by DashHooks.torch
-                val bshape = androidx.compose.foundation.shape.CircleShape // κουμπιά πάντα κύκλοι, όπως στο σχέδιο
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = g - 2.dp), // όχι fillMaxWidth: θα φούσκωνε το dock
-                    horizontalArrangement = Arrangement.spacedBy(g)
+                val hp = hump!!
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = g - 2.dp) // όχι fillMaxWidth: θα φούσκωνε το dock
+                        .size(with(dens) { hp.pillsW.toDp() }, with(dens) { hp.h.toDp() })
                 ) {
-                    Box(Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable(onClick = onSearch), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(14.dp))
-                    }
+                    val pw = with(dens) { hp.pillW.toDp() }
+                    val leftShape = remember(hp) { hp.pillShape(true) }
+                    val rightShape = remember(hp) { hp.pillShape(false) }
+                    val leftCap = remember(hp) { hp.capsule(true) }
+                    val rightCap = remember(hp) { hp.capsule(false) }
+                    // αριστερά: αναζήτηση, το εικονίδιο στην εσωτερική (ψηλή) άκρη
                     Box(
-                        Modifier.size(btn).smokedGlass(bshape, alpha = 0.5f).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) },
-                        contentAlignment = Alignment.Center
+                        Modifier.align(Alignment.TopStart).size(pw, with(dens) { hp.h.toDp() })
+                            .smokedGlass(leftShape, alpha = 0.5f, capsule = leftCap).clickable(onClick = onSearch)
                     ) {
-                        Icon(
-                            if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                            "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(14.dp)
-                        )
+                        Box(Modifier.align(Alignment.TopEnd).size(btn), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    // δεξιά: φακός
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(pw, with(dens) { hp.h.toDp() })
+                            .smokedGlass(rightShape, alpha = 0.5f, capsule = rightCap).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) }
+                    ) {
+                        Box(Modifier.align(Alignment.TopStart).size(btn), contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                                "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             } else if (inDock) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)

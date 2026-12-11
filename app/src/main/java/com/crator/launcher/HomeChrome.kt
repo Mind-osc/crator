@@ -316,3 +316,99 @@ class DockTabShape(
         return androidx.compose.ui.graphics.Outline.Generic(p)
     }
 }
+
+/**
+ * «Λοφάκι» του dock με δύο μακρόστενα καμπύλα κουμπιά (αναζήτηση + φακός) που ακολουθούν την καμπύλη:
+ * η κεντρική γραμμή τους είναι μια ήπια παραβολή (ψηλά στη μέση, χαμηλώνει προς τα έξω) και το φόντο
+ * τα «αγκαλιάζει» με το ίδιο κενό g παντού, σβήνοντας ομαλά (smooth-min) στο σώμα χωρίς γωνίες.
+ * Όλα σε px. b = πάχος κουμπιού, len = μήκος κάθε κουμπιού, drop = πόσο χαμηλώνουν οι άκρες.
+ */
+class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float) {
+    val pillsW = 2 * len + g
+    val h = b + drop               // ύψος της ζώνης των κουμπιών
+    val th = g + h                 // πού ξεκινάει το σώμα (από την κορυφή του dock)
+    private val m = pillsW / 2f
+    private val span = m - b / 2f
+    /** κεντρική γραμμή, σε συντεταγμένες της ζώνης των κουμπιών */
+    fun cy(x: Float): Float { val u = (x - m) / span; return b / 2f + drop * u * u }
+    private fun slope(x: Float): Float = 2f * drop * (x - m) / (span * span)
+    val pillW = m - g / 2f
+
+    /** x της κεντρικής γραμμής (τοπικά στο κουμπί) από άκρη σε άκρη· left = αριστερό κουμπί */
+    private fun toBox(left: Boolean, xl: Float) = if (left) xl else xl + m + g / 2f
+    private fun lineX(i: Int, n: Int) = b / 2f + (pillW - b) * i / (n - 1)
+
+    fun pillPath(left: Boolean): android.graphics.Path {
+        val src = android.graphics.Path()
+        val n = 24
+        for (i in 0 until n) { val xl = lineX(i, n); val y = cy(toBox(left, xl)); if (i == 0) src.moveTo(xl, y) else src.lineTo(xl, y) }
+        val p = android.graphics.Paint().apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = b
+            strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        val out = android.graphics.Path()
+        @Suppress("DEPRECATION") p.getFillPath(src, out)
+        return out
+    }
+
+    /** 5 σημεία κεντρικής γραμμής + μισό πάχος, για τη διάθλαση του γυαλιού */
+    fun capsule(left: Boolean): FloatArray {
+        val a = FloatArray(11)
+        for (i in 0 until 5) { val xl = lineX(i, 5); a[i * 2] = xl; a[i * 2 + 1] = cy(toBox(left, xl)) }
+        a[10] = b / 2f
+        return a
+    }
+
+    fun pillShape(left: Boolean): androidx.compose.ui.graphics.Shape {
+        val path = pillPath(left).let { androidx.compose.ui.graphics.asComposePath(it) }
+        return androidx.compose.ui.graphics.GenericShape { _, _ -> addPath(path) }
+    }
+
+    /** πάνω άκρη του φόντου στο x (συντεταγμένες της ζώνης), πριν ενωθεί με το σώμα */
+    private fun top(x: Float): Float {
+        val r = b / 2f + g
+        var t = Float.MAX_VALUE
+        if (x >= b / 2f && x <= pillsW - b / 2f) {
+            val s = slope(x)
+            t = g + cy(x) - r * kotlin.math.sqrt(1f + s * s)
+        }
+        for (ex in floatArrayOf(b / 2f, pillsW - b / 2f)) {
+            val dx = x - ex
+            if (kotlin.math.abs(dx) < r) t = minOf(t, g + cy(ex) - kotlin.math.sqrt(r * r - dx * dx))
+        }
+        return t
+    }
+
+    private fun smin(a: Float, c: Float, k: Float): Float {
+        val hh = (k - kotlin.math.abs(a - c)).coerceAtLeast(0f) / k
+        return minOf(a, c) - hh * hh * k / 4f
+    }
+
+    fun shape(bodyR: Float): androidx.compose.ui.graphics.Shape = object : androidx.compose.ui.graphics.Shape {
+        override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+            val w = size.width; val hh = size.height
+            if (w <= 0f || hh <= th) return androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, hh))
+            val R = bodyR.coerceAtMost((hh - th) / 2f).coerceAtMost(w / 2f)
+            val ox = (w - pillsW) / 2f
+            val k = g * 3f
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, th + R)
+                cubicTo(0f, th + R * 0.45f, R * 0.45f, th, R, th)
+                var x = R
+                while (x < w - R) {
+                    val t = top(x - ox)
+                    lineTo(x, if (t == Float.MAX_VALUE) th else smin(t, th, k))
+                    x += 1.5f
+                }
+                lineTo(w - R, th)
+                cubicTo(w - R * 0.45f, th, w, th + R * 0.45f, w, th + R)
+                lineTo(w, hh - R)
+                cubicTo(w, hh - R * 0.45f, w - R * 0.45f, hh, w - R, hh)
+                lineTo(R, hh)
+                cubicTo(R * 0.45f, hh, 0f, hh - R * 0.45f, 0f, hh - R)
+                close()
+            }
+            return androidx.compose.ui.graphics.Outline.Generic(p)
+        }
+    }
+}

@@ -317,7 +317,10 @@ private fun IconsSection(p: Prefs, repo: AppRepository) {
     SliderPref("Περίγραμμα", p.iconBorder, 0..4, "dp") { p.iconBorder = it }
     if (p.iconBorder > 0) ColorPref("Χρώμα περιγράμματος", p.iconBorderColor) { p.iconBorderColor = it }
     SwitchPref("Φόντο σε παλιά εικονίδια", p.iconPlate, "Για εικονίδια που δεν είναι adaptive") { p.iconPlate = it }
-    if (p.iconPlate) ColorPref("Χρώμα φόντου", p.plateColor) { p.plateColor = it }
+    if (p.iconPlate) {
+        SwitchPref("Φόντο στο χρώμα του εικονιδίου", p.plateMatch, "Αν το εικονίδιο έχει δικό του σχήμα, το φόντο παίρνει το χρώμα του και το σχέδιο γεμίζει ως την άκρη") { p.plateMatch = it }
+        ColorPref(if (p.plateMatch) "Χρώμα φόντου (για τα υπόλοιπα)" else "Χρώμα φόντου", p.plateColor) { p.plateColor = it }
+    }
     Group("Themed (μονόχρωμα)")
     SwitchPref("Themed εικονίδια", p.themedIcons, "Όσες εφαρμογές υποστηρίζουν μονόχρωμο εικονίδιο") { p.themedIcons = it }
     if (p.themedIcons) {

@@ -214,9 +214,29 @@ uniform float bezel;
 uniform float strength;
 uniform half4 tint;
 uniform float rim;
+uniform float mode;      // 0 = στρογγυλεμένο ορθογώνιο, 1 = καμπύλη κάψουλα (πολυγραμμή 5 σημείων)
+uniform float2 q0;
+uniform float2 q1;
+uniform float2 q2;
+uniform float2 q3;
+uniform float2 q4;
+uniform float hw;
 float sdRR(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float seg(float2 p, float2 a, float2 b) {
+    float2 pa = p - a; float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+float sdf(float2 xy) {
+    if (mode > 0.5) {
+        float d = min(min(seg(xy, q0, q1), seg(xy, q1, q2)), min(seg(xy, q2, q3), seg(xy, q3, q4)));
+        return d - hw;
+    }
+    float2 c = size * 0.5;
+    return sdRR(xy - c, c, radius);
 }
 // τοπικό σημείο → πραγματική θέση στην οθόνη (ομογραφία: περιλαμβάνει περιστροφή/ζουμ/προοπτική της σελίδας)
 float2 toScreen(float2 p) {
@@ -224,13 +244,11 @@ float2 toScreen(float2 p) {
     return float2(dot(hx, q), dot(hy, q)) / dot(hz, q);
 }
 half4 main(float2 xy) {
-    float2 c = size * 0.5;
-    float2 p = xy - c;
-    float d = -sdRR(p, c, radius);
+    float d = -sdf(xy);
     float t = clamp(d / bezel, 0.0, 1.0);
     float e = 1.0;
-    float2 g = float2(sdRR(p + float2(e, 0.0), c, radius) - sdRR(p - float2(e, 0.0), c, radius),
-                      sdRR(p + float2(0.0, e), c, radius) - sdRR(p - float2(0.0, e), c, radius));
+    float2 g = float2(sdf(xy + float2(e, 0.0)) - sdf(xy - float2(e, 0.0)),
+                      sdf(xy + float2(0.0, e)) - sdf(xy - float2(0.0, e)));
     float2 n = normalize(g + float2(1e-5, 1e-5));
     float u = 1.0 - t;
     // κυρτό «squircle» προφίλ h(t) = (1-(1-t)^4)^(1/4): η κλίση h'(t) λυγίζει δυνατά στο χείλος, επίπεδο κέντρο
@@ -263,7 +281,11 @@ class GlassFrame(val coords: () -> LayoutCoordinates?, val offset: () -> Offset)
 val LocalGlassFrame = androidx.compose.runtime.staticCompositionLocalOf<GlassFrame?> { null }
 
 /** Γυάλινη επιφάνεια με την ταπετσαρία από πίσω (θολή, κορεσμένη, με διάθλαση στις άκρες) */
-fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true): Modifier = composed {
+/**
+ * @param capsule καμπύλη κάψουλα αντί για στρογγυλεμένο ορθογώνιο: 5 σημεία της κεντρικής γραμμής (x,y ×5, τοπικά px)
+ *  και στο τέλος το μισό πάχος → 11 τιμές. Η διάθλαση ακολουθεί τότε την καμπύλη, όχι το κουτί.
+ */
+fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true, capsule: FloatArray? = null): Modifier = composed {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val posState = remember { mutableStateOf(Offset.Zero) }
     val frame = LocalGlassFrame.current
@@ -318,7 +340,13 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     shader.setFloatUniform("hz", h[6], h[7], h[8])
                     shader.setFloatUniform("k", Glass.scale)
                     shader.setFloatUniform("radius", radius)
-                    val bezel = minOf(18.dp.toPx(), minOf(size.width, size.height) / 2.2f)
+                    val cap = capsule?.takeIf { it.size >= 11 }
+                    shader.setFloatUniform("mode", if (cap != null) 1f else 0f)
+                    val q = cap ?: FloatArray(11)
+                    for (i in 0 until 5) shader.setFloatUniform("q$i", q[i * 2], q[i * 2 + 1])
+                    shader.setFloatUniform("hw", q[10])
+                    val thick = if (cap != null) cap[10] * 2f else minOf(size.width, size.height)
+                    val bezel = minOf(18.dp.toPx(), thick / 2.2f)
                     shader.setFloatUniform("bezel", bezel)
                     shader.setFloatUniform("strength", Glass.refraction * 1.8f)
                     shader.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)

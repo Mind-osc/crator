@@ -35,7 +35,52 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.text.Normalizer
 
-class IconData(val raw: ImageBitmap, val full: ImageBitmap?, val mono: ImageBitmap?)
+class IconData(val raw: ImageBitmap, val full: ImageBitmap?, val mono: ImageBitmap?) {
+    /**
+     * Εικονίδια πακέτων που έχουν δικό τους γεμάτο σχήμα (κύκλο/τετράγωνο) μέσα σε διάφανο περιθώριο:
+     * βρίσκουμε πόσο απέχει η άκρη του σχήματος από το κέντρο και το χρώμα κοντά στην άκρη,
+     * ώστε το «σώμα» πίσω να παίρνει το ίδιο χρώμα και το εικονίδιο να μεγαλώνει ως την άκρη του.
+     * null = το εικονίδιο είναι σκέτο σχέδιο σε διάφανο φόντο (μένει το κανονικό σώμα).
+     */
+    val fill: IconFill? by lazy { runCatching { analyseFill(raw.asAndroidBitmap()) }.getOrNull() }
+}
+
+class IconFill(val color: Int, val scale: Float)
+
+private fun analyseFill(b: Bitmap): IconFill? {
+    val w = b.width; val h = b.height
+    val cx = w / 2f; val cy = h / 2f; val half = minOf(w, h) / 2f
+    val n = 24
+    val edges = FloatArray(n)
+    for (i in 0 until n) {
+        val a = i * 2.0 * Math.PI / n
+        val dx = Math.cos(a).toFloat(); val dy = Math.sin(a).toFloat()
+        // από το κέντρο προς τα έξω: πού σταματάει το αδιαφανές σχήμα;
+        var r = half * 0.3f
+        while (r < half) {
+            val x = (cx + dx * r).toInt().coerceIn(0, w - 1); val y = (cy + dy * r).toInt().coerceIn(0, h - 1)
+            if ((b.getPixel(x, y) ushr 24) < 140) break
+            r += 1f
+        }
+        edges[i] = r
+    }
+    edges.sort()
+    val re = edges[n / 2] // διάμεσος: αγνοεί μικρές προεξοχές
+    // γεμάτο σχήμα μόνο αν ΣΧΕΔΟΝ όλες οι ακτίνες φτάνουν μακριά (αλλιώς είναι σχέδιο σε διάφανο)
+    if (edges[2] < half * 0.62f || re < half * 0.7f) return null
+    // χρώμα: μέσος όρος σε δαχτυλίδι λίγο μέσα από την άκρη
+    var rs = 0L; var gs = 0L; var bs = 0L; var c = 0
+    for (i in 0 until 48) {
+        val a = i * 2.0 * Math.PI / 48; val r = re * 0.9f
+        val x = (cx + Math.cos(a).toFloat() * r).toInt().coerceIn(0, w - 1); val y = (cy + Math.sin(a).toFloat() * r).toInt().coerceIn(0, h - 1)
+        val p = b.getPixel(x, y)
+        if ((p ushr 24) < 200) continue
+        rs += (p shr 16) and 255; gs += (p shr 8) and 255; bs += p and 255; c++
+    }
+    if (c < 12) return null
+    val col = (0xFF shl 24) or ((rs / c).toInt() shl 16) or ((gs / c).toInt() shl 8) or (bs / c).toInt()
+    return IconFill(col, (half / re) * 1.03f) // λίγο παραπάνω: κρύβει τη θολή (antialiased) άκρη
+}
 
 class AppInfo(
     val component: ComponentName,

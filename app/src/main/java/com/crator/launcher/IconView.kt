@@ -137,6 +137,17 @@ fun AppIcon(app: AppInfo, size: Dp, prefs: Prefs, modifier: Modifier = Modifier)
                 contentScale = ContentScale.Crop, colorFilter = filter
             )
         }
+        prefs.iconPlate && prefs.plateMatch && ic.fill != null -> {
+            val f = ic.fill!!
+            // το σώμα στο χρώμα του εικονιδίου, το εικονίδιο μεγαλωμένο ως την άκρη του σώματος
+            Box(decorated.background(Color(f.color)), contentAlignment = Alignment.Center) {
+                Image(
+                    bitmap = ic.raw, contentDescription = null,
+                    modifier = Modifier.fillMaxSize().scale(f.scale * scale),
+                    colorFilter = filter
+                )
+            }
+        }
         else -> Box(
             decorated.background(if (prefs.iconPlate) Color(prefs.plateColor) else Color.Transparent),
             contentAlignment = Alignment.Center

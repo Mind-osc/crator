@@ -119,6 +119,8 @@ class Prefs(private val context: Context) {
     var iconBorderColor by int("icon_border_color", 0x66FFFFFF)
     var iconPlate by bool("icon_plate", true)
     var plateColor by int("plate_color", 0xFFFFFFFF.toInt())
+    /** Το φόντο παίρνει το χρώμα του ίδιου του εικονιδίου και το εικονίδιο γεμίζει ως την άκρη */
+    var plateMatch by bool("plate_match", true)
     var themedIcons by bool("themed", false)
     var themedFg by int("themed_fg", 0xFFD6DCFF.toInt())
     var themedBg by int("themed_bg", 0xFF262A40.toInt())
