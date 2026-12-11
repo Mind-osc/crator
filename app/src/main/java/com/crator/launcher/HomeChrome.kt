@@ -6,6 +6,7 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.provider.AlarmClock
 import android.widget.Toast
+import androidx.compose.ui.graphics.asComposePath
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -360,8 +361,8 @@ class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float) {
     }
 
     fun pillShape(left: Boolean): androidx.compose.ui.graphics.Shape {
-        val path = pillPath(left).let { androidx.compose.ui.graphics.asComposePath(it) }
-        return androidx.compose.ui.graphics.GenericShape { _, _ -> addPath(path) }
+        val path = pillPath(left).asComposePath()
+        return androidx.compose.foundation.shape.GenericShape { _, _ -> addPath(path) }
     }
 
     /** πάνω άκρη του φόντου στο x (συντεταγμένες της ζώνης), πριν ενωθεί με το σώμα */
