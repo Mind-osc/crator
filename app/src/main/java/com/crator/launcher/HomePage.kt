@@ -3,6 +3,9 @@
 package com.crator.launcher
 
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.TableRows
+import androidx.compose.material.icons.rounded.ViewColumn
 
 import androidx.compose.ui.zIndex
 
@@ -249,13 +252,50 @@ internal fun HomePage(
         Spacer(Modifier.height(bottomPad))
     }
     // κουμπί «Τέλος» — εμφανίζεται μόνο σε επεξεργασία (μπαίνεις από το παρατεταμένο πάτημα στη σελίδα)
-    if (editing) Box(
-        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 12.dp).size(34.dp)
-            .smokedGlass(CircleShape, alpha = if (editing) 0.85f else 0.35f, tint = if (editing) MaterialTheme.colorScheme.primary else Smoke.graphite)
-            .clickable(onClick = onToggleEdit),
-        contentAlignment = Alignment.Center
+    // επεξεργασία: μία μαζεμένη γυάλινη γραμμή πάνω — μέγεθος εικονιδίων, γραμμές, στήλες (ζωντανά) + Τέλος
+    if (editing) Row(
+        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp, start = 12.dp, end = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(if (editing) Icons.Rounded.Check else Icons.Rounded.Edit, if (editing) "Τέλος" else "Επεξεργασία", tint = Color.White, modifier = Modifier.size(17.dp))
+        Row(
+            Modifier.height(38.dp).smokedGlass(RoundedCornerShape(19.dp), alpha = 0.85f).padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EditStepper(Icons.Rounded.PhotoSizeSelectLarge, "Μέγεθος εικονιδίων", prefs.iconSize,
+                { prefs.iconSize = (prefs.iconSize - 4).coerceAtLeast(24) }, { prefs.iconSize = (prefs.iconSize + 4).coerceAtMost(96) })
+            EditStepper(Icons.Rounded.TableRows, "Γραμμές", prefs.rows,
+                { prefs.rows = (prefs.rows - 1).coerceAtLeast(3) }, { prefs.rows = (prefs.rows + 1).coerceAtMost(12) })
+            EditStepper(Icons.Rounded.ViewColumn, "Στήλες", prefs.cols,
+                { prefs.cols = (prefs.cols - 1).coerceAtLeast(3) }, { prefs.cols = (prefs.cols + 1).coerceAtMost(7) })
+        }
+        Box(
+            Modifier.size(38.dp)
+                .smokedGlass(CircleShape, alpha = 0.85f, tint = MaterialTheme.colorScheme.primary)
+                .clickable(onClick = onToggleEdit),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Check, "Τέλος", tint = Color.White, modifier = Modifier.size(17.dp))
+        }
     }
+    }
+}
+
+
+/** − εικονίδιο/τιμή + : μικρό βήμα ρύθμισης για τη γραμμή επεξεργασίας */
+@Composable
+private fun EditStepper(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, value: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = "$desc −", onClick = onMinus), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Remove, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+        }
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, desc, tint = Color.White.copy(alpha = 0.22f), modifier = Modifier.size(24.dp))
+            Text("$value", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = "$desc +", onClick = onPlus), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+        }
     }
 }
