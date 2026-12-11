@@ -64,6 +64,8 @@ object Glass {
     var frost by mutableFloatStateOf(0.55f)
     /** 0..1 πόσο σκούρο */
     var dark by mutableFloatStateOf(0.5f)
+    /** Τόνος: false = σκούρο γυαλί, true = λευκό γυαλί */
+    var light by mutableStateOf(false)
     /** 0..1 διάθλαση στις άκρες */
     var refraction by mutableFloatStateOf(0.6f)
     var backdrop by mutableStateOf<ImageBitmap?>(null)
@@ -231,11 +233,22 @@ half4 main(float2 xy) {
                       sdRR(p + float2(0.0, e), c, radius) - sdRR(p - float2(0.0, e), c, radius));
     float2 n = normalize(g + float2(1e-5, 1e-5));
     float u = 1.0 - t;
-    float bend = u * u * u;
+    // κυρτό «squircle» προφίλ h(t) = (1-(1-t)^4)^(1/4): η κλίση h'(t) λυγίζει δυνατά στο χείλος, επίπεδο κέντρο
+    float tc = max(t, 0.02);
+    float uc = 1.0 - tc;
+    float bend = (t < 1.0) ? (uc * uc * uc * pow(1.0 - uc * uc * uc * uc, -0.75)) / 6.4 : 0.0;
     float2 off = -n * bend * strength * bezel;
+    // χρωματική ανάλυση: R/G/B λυγίζουν λίγο διαφορετικά → χρωματιστή παρυφή στο χείλος
+    half r = img.eval(toScreen(xy + off * 0.93) * k).r;
     half4 col = img.eval(toScreen(xy + off) * k);
-    float spec = pow(clamp(dot(-n, normalize(float2(-0.45, -1.0))), 0.0, 1.0), 3.0) * u * u;
-    half3 rgb = mix(col.rgb, tint.rgb, tint.a) + half3(spec * rim);
+    half b = img.eval(toScreen(xy + off * 1.07) * k).b;
+    half3 rgb = half3(r, col.g, b);
+    half l = dot(rgb, half3(0.2126, 0.7152, 0.0722));
+    rgb = clamp(mix(half3(l), rgb, 1.15), 0.0, 1.0);
+    // κατοπτρική λάμψη: φως από πάνω-αριστερά, αχνή αντανάκλαση κάτω-δεξιά, μόνο στο χείλος
+    float dl = dot(n, normalize(float2(-0.6, -0.8)));
+    float spec = (pow(max(dl, 0.0), 2.0) + 0.3 * pow(max(-dl, 0.0), 2.0)) * u * u;
+    rgb = mix(rgb, tint.rgb, tint.a) + half3(spec * rim);
     return half4(rgb, 1.0);
 }
 """
@@ -267,9 +280,12 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
             val outline = shape.createOutline(size, layoutDirection, this)
             // απόχρωση: σκούρο (ή το χρώμα του στοιχείου, απαλά)
             val neutral = tint.luminance() < 0.06f
-            val base = if (neutral) Color.Black else tint
+            val light = Glass.light
+            val base = if (neutral) (if (light) Color.White else Color.Black) else tint
+            // λευκό: πιο χαμηλό ταβάνι ώστε τα λευκά γράμματα να διαβάζονται
             val a = if (tintAlpha >= 0f) tintAlpha
-                else if (neutral) 0.12f + Glass.dark * 0.6f else 0.18f + Glass.dark * 0.3f
+                else if (neutral) (if (light) 0.08f + Glass.dark * 0.32f else 0.12f + Glass.dark * 0.6f)
+                else 0.18f + Glass.dark * 0.3f
             val mine = coords[0]?.takeIf { it.isAttached }
             val fc = frame?.coords?.invoke()?.takeIf { it.isAttached }
             val pos = when {
@@ -304,9 +320,9 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     shader.setFloatUniform("radius", radius)
                     val bezel = minOf(18.dp.toPx(), minOf(size.width, size.height) / 2.2f)
                     shader.setFloatUniform("bezel", bezel)
-                    shader.setFloatUniform("strength", Glass.refraction * 1.1f)
+                    shader.setFloatUniform("strength", Glass.refraction * 1.8f)
                     shader.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)
-                    shader.setFloatUniform("rim", 0.10f + 0.12f * (1f - Glass.dark))
+                    shader.setFloatUniform("rim", if (light) 0.35f else 0.18f + 0.14f * (1f - Glass.dark))
                     drawOutline(outline, ShaderBrush(shader))
                 } else {
                     // Android 12: χωρίς διάθλαση — μόνο το θολό κομμάτι + απόχρωση

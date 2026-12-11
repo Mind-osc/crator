@@ -55,7 +55,8 @@ class MainActivity : ComponentActivity() {
                     val first = remember { booleanArrayOf(true) }
                     LaunchedEffect(prefs.iconPack, prefs.iconShape == IconShape.Original, prefs.themedIcons) { if (first[0]) first[0] = false else repo.load() }
                     // Liquid glass: ρυθμίσεις → Glass
-                    LaunchedEffect(prefs.glassOn, prefs.glassFrost, prefs.glassDark, prefs.glassRefract) {
+                    LaunchedEffect(prefs.glassOn, prefs.glassFrost, prefs.glassDark, prefs.glassRefract, prefs.glassLight) {
+                        Glass.light = prefs.glassLight
                         Glass.dark = prefs.glassDark / 100f
                         Glass.refraction = prefs.glassRefract / 100f
                         val f = prefs.glassFrost / 100f

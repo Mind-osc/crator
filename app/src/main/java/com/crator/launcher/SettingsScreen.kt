@@ -456,8 +456,10 @@ private fun GlassSection(activity: MainActivity, p: Prefs) {
                 else -> { p.glassDark = 15; p.glassFrost = 25; p.glassRefract = 80 }
             }
         }
+        ChoicePref("Τόνος", listOf("dark", "light"), if (p.glassLight) "light" else "dark",
+            { if (it == "light") "Λευκό" else "Σκούρο" }) { p.glassLight = it == "light" }
         SliderPref("Θόλωμα (frosted)", p.glassFrost, 0..100, "%") { p.glassFrost = it }
-        SliderPref("Σκουρότητα", p.glassDark, 0..100, "%") { p.glassDark = it }
+        SliderPref(if (p.glassLight) "Λευκότητα" else "Σκουρότητα", p.glassDark, 0..100, "%") { p.glassDark = it }
         SliderPref("Διάθλαση στις άκρες", p.glassRefract, 0..100, "%") { p.glassRefract = it }
         if (!Glass.realWallpaper) {
             Text(

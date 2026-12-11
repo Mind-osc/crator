@@ -229,6 +229,8 @@ class Prefs(private val context: Context) {
     var glassFrost by int("glass_frost", 55)
     var glassDark by int("glass_dark", 50)
     var glassRefract by int("glass_refract", 60)
+    /** Τόνος γυαλιού: false = σκούρο, true = λευκό */
+    var glassLight by bool("glass_light", false)
     /** κρ-κρ-κρ (δόνηση/ήχος) όσο γυρνάς προς το ταμπλό */
     var dashTickHaptic by bool("dash_tick_haptic", true)
     var dashTickSound by bool("dash_tick_sound", true)
