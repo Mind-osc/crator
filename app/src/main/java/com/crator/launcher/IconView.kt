@@ -220,11 +220,16 @@ fun AppCell(
         verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.graphicsLayer { scaleX = sc; scaleY = sc; rotationZ = rot }) {
+            val behindGlass = LocalBackdropIcon.current
+            val regKey = remember { Any() }
+            if (behindGlass) androidx.compose.runtime.DisposableEffect(app.key) { onDispose { Glass.removeIcon(regKey) } }
             AppIcon(
                 app, iconSize, prefs,
                 Modifier.onGloballyPositioned { c ->
                     val r = c.boundsInWindow()
                     bounds[0] = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                    // τα εικονίδια της αρχικής φαίνονται (θολά) μέσα από το γυαλί που περνάει από πάνω τους
+                    if (behindGlass && Glass.enabled) Glass.putIcon(regKey, r, app.icon.full ?: app.icon.raw)
                 }
             )
             BadgeView(
@@ -245,3 +250,7 @@ fun AppCell(
 
 /** Πάνω σε γυαλί οι σκιές των εικονιδίων αφήνουν μαύρη λωρίδα από κάτω → τις σβήνουμε εκεί */
 val LocalNoIconShadow = androidx.compose.runtime.compositionLocalOf { false }
+
+
+/** true μέσα στην αρχική οθόνη: τα εικονίδια δηλώνονται ως «φόντο» για το γυαλί που περνάει από πάνω τους */
+val LocalBackdropIcon = androidx.compose.runtime.compositionLocalOf { false }

@@ -265,3 +265,51 @@ fun Prefs.syncLandLayout() {
         }
     }
 }
+
+/**
+ * Σπρώξιμο (ζωντανά, και για widgets): ό,τι πέφτει πάνω στο ορθογώνιο που σέρνεις παραμερίζει
+ * κάθετα — προς τα κάτω αν είναι από κάτω σου, προς τα πάνω αν είναι από πάνω — και σπρώχνει με τη σειρά
+ * του ό,τι βρει (αλυσίδα). Οι στήλες δεν αλλάζουν. Επιστρέφει παλιό anchor → νέο anchor, ή null αν δεν χωράει.
+ */
+fun Prefs.pushMoves(page: Int, anchor: Int, sx: Int, sy: Int, exclude: Int?): Map<Int, Int>? {
+    val m = pages.getOrNull(page) ?: return null
+    val rows = gridRows; val cl = cols
+    class R(val a0: Int, var r: Int, val c: Int, val w: Int, val h: Int)
+    val rs = m.filterKeys { it != exclude }.map { (a, it) ->
+        val (w0, h0) = spanOf(it)
+        R(a, a / cl, a % cl, w0.coerceAtMost(cl), h0.coerceAtMost(rows))
+    }
+    fun overlap(ar: Int, ac: Int, aw: Int, ah: Int, b: R) =
+        ar < b.r + b.h && b.r < ar + ah && ac < b.c + b.w && b.c < ac + aw
+    val dr = anchor / cl; val dc = anchor % cl
+    if (rs.none { overlap(dr, dc, sx, sy, it) }) return null
+    // ουρά «εμποδίων»: πρώτα αυτό που σέρνεις, μετά ό,τι μετακινήθηκε
+    val queue = ArrayDeque<IntArray>() // r, c, w, h, index (-1 = αυτό που σέρνεις)
+    queue.add(intArrayOf(dr, dc, sx, sy, -1))
+    var guard = 0
+    while (queue.isNotEmpty()) {
+        if (++guard > 400) return null
+        val (br, bc, bw, bh, bi) = queue.removeFirst()
+        rs.forEachIndexed { i, it ->
+            if (i == bi || !overlap(br, bc, bw, bh, it)) return@forEachIndexed
+            val down = br + bh
+            val up = br - it.h
+            // από κάτω (ή στο ίδιο ύψος) → κάτω, από πάνω → πάνω· αν δεν χωράει, η άλλη πλευρά
+            val prefDown = it.r * 2 + it.h >= br * 2 + bh
+            val nr = when {
+                prefDown && down + it.h <= rows -> down
+                up >= 0 -> up
+                down + it.h <= rows -> down
+                else -> return null
+            }
+            it.r = nr
+            queue.add(intArrayOf(it.r, it.c, it.w, it.h, i))
+        }
+    }
+    // τελικός έλεγχος: τίποτα δεν επικαλύπτει τίποτα
+    if (rs.any { overlap(dr, dc, sx, sy, it) }) return null
+    for (i in rs.indices) for (j in i + 1 until rs.size) {
+        val a = rs[i]; if (overlap(a.r, a.c, a.w, a.h, rs[j])) return null
+    }
+    return rs.filter { it.r != it.a0 / cl }.associate { it.a0 to (it.r * cl + it.c) }.ifEmpty { null }
+}

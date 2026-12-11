@@ -154,7 +154,8 @@ internal fun Dock(
         DockStyle.Island -> Modifier.padding(bottom = prefs.dockMargin.dp).wrapContentWidth()
         else -> Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).fillMaxWidth()
     }
-    val outer = if (iso) Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).wrapContentWidth()
+    // «απόσταση από την άκρη»: η κάτω πλευρά του dock κοιτάει πάντα την άκρη (και όταν γυρίζει κάθετο/πάνω)
+    val outer = if (iso) Modifier.padding(start = 14.dp, end = 14.dp, bottom = prefs.dockMargin.dp).wrapContentWidth()
         else if (glassDock && style != DockStyle.Island) Modifier.padding(start = 14.dp, end = 14.dp, bottom = maxOf(prefs.dockMargin, 10).dp).fillMaxWidth()
         else outer0
     val dens = androidx.compose.ui.platform.LocalDensity.current

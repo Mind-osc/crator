@@ -103,10 +103,49 @@ object Glass {
         job = scope.launch { delay(60); rebuildNow() }
     }
 
+    // ---- ό,τι βρίσκεται πίσω από το γυαλί: εκτός από την ταπετσαρία, και τα εικονίδια της αρχικής ----
+    private val icons = HashMap<Any, Pair<androidx.compose.ui.geometry.Rect, ImageBitmap>>()
+    private var iconJob: Job? = null
+
+    /** Εικονίδιο της αρχικής στη θέση του στην οθόνη: μπαίνει στο «φόντο» του γυαλιού (θολό, με διάθλαση) */
+    fun putIcon(key: Any, rect: androidx.compose.ui.geometry.Rect, bmp: ImageBitmap) {
+        val old = icons[key]
+        if (old != null && old.second === bmp && kotlin.math.abs(old.first.left - rect.left) < 2f && kotlin.math.abs(old.first.top - rect.top) < 2f
+            && kotlin.math.abs(old.first.width - rect.width) < 2f) return
+        icons[key] = rect to bmp
+        scheduleIcons()
+    }
+    fun removeIcon(key: Any) { if (icons.remove(key) != null) scheduleIcons() }
+    private fun scheduleIcons() {
+        if (!enabled) return
+        iconJob?.cancel()
+        // περιμένουμε να ηρεμήσει (κύλιση σελίδας, σύρσιμο) και ξαναφτιάχνουμε μία φορά
+        iconJob = scope.launch { delay(220); rebuildNow() }
+    }
+
+    private fun composite(src: Bitmap, list: List<Pair<androidx.compose.ui.geometry.Rect, ImageBitmap>>): Bitmap {
+        if (list.isEmpty()) return src
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        val k = scale
+        val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val clip = android.graphics.Path()
+        list.forEach { (r, b) ->
+            val dst = android.graphics.RectF(r.left * k, r.top * k, r.right * k, r.bottom * k)
+            if (dst.right < 0 || dst.bottom < 0 || dst.left > out.width || dst.top > out.height) return@forEach
+            clip.reset(); clip.addOval(dst, android.graphics.Path.Direction.CW)
+            c.save(); c.clipPath(clip)
+            runCatching { c.drawBitmap(b.asAndroidBitmap(), null, dst, p) }
+            c.restore()
+        }
+        return out
+    }
+
     private suspend fun rebuildNow() {
         val src = source ?: return
         val r = (frost * 14f).roundToInt()
-        val out = withContext(Dispatchers.Default) { blur(src, r) }
+        val list = icons.values.toList()
+        val out = withContext(Dispatchers.Default) { blur(composite(src, list), r) }
         backdrop = out.asImageBitmap()
         version++
     }

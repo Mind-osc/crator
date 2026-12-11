@@ -424,7 +424,13 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                 // με ενδιάμεσες γραμμές: αν δεν χωράει ακριβώς, κουμπώνει στην πιο κοντινή ελεύθερη θέση
                 val near = if (prefs.fine > 1 && !folderDrop && !prefs.fits(target.page, anchor, sx, sy, exclude))
                     prefs.nearestFit(target.page, r, c, sx, sy, exclude) else null
+                val push = pendingReflow?.takeIf { it.page == target.page && it.insertAt == anchor && (Item.isSized(item) || prefs.fine > 1) }?.moves
                 when {
+                    push != null && !folderDrop -> {
+                        removeFromSource(src, item)
+                        prefs.applyReflow(target.page, push, anchor, item)
+                        drag.recent = item
+                    }
                     near != null -> {
                         if (src is DragSource.Home && src.page == target.page && src.cell == near) return
                         removeFromSource(src, item)
@@ -465,6 +471,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     drag.spanOf = { prefs.spanOf(it) }
     drag.snapOf = snap@{ t, it ->
         if (prefs.fine <= 1) return@snap null
+        if (drag.reflow?.page == t.page) return@snap null
         val (sx, sy) = prefs.spanOf(it)
         val ex0 = (drag.source as? DragSource.Home)?.takeIf { s -> s.page == t.page }?.cell
         val hitA = prefs.occupied(t.page, ex0)[t.cell]
@@ -481,17 +488,31 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         snapshotFlow {
             val it = drag.item
             val t = if (drag.moved) drag.target() as? DropTarget.Cell else null
-            if (it == null || t == null || Item.isSized(it)) null
-            else if (t.center) null
+            if (it == null || t == null) null
+            else if (t.center && Item.isApp(it)) {
+                // στο κέντρο εικονιδίου/φακέλου = φάκελος, όχι παραμερισμός
+                val ex0 = (drag.source as? DragSource.Home)?.takeIf { s -> s.page == t.page }?.cell
+                val hitA = prefs.occupied(t.page, ex0)[t.cell]
+                val hitI = hitA?.let { a -> prefs.pages.getOrNull(t.page)?.get(a) }
+                if (hitI != null && (Item.isApp(hitI) || Item.isFolder(hitI))) null else t.page to t.cell
+            }
             else t.page to t.cell
         }.distinctUntilChanged().collectLatest { key ->
             if (key == null) { delay(120); drag.reflow = null; return@collectLatest }
             val (page, cell) = key
             if (drag.reflow?.let { it.page == page && it.insertAt == cell } == true) return@collectLatest
-            delay(320)
+            delay(if (Item.isSized(drag.item ?: "")) 180 else 260)
             val ex = (drag.source as? DragSource.Home)?.takeIf { it.page == page }?.cell
-            val moves = prefs.reflowMoves(page, cell, ex)
-            drag.reflow = if (moves.isNullOrEmpty()) null else DragState.Reflow(page, cell, moves)
+            val dragged = drag.item ?: return@collectLatest
+            val (sx, sy) = prefs.spanOf(dragged)
+            val r = (cell / prefs.cols).coerceAtMost(prefs.gridRows - sy).coerceAtLeast(0)
+            val c = (cell % prefs.cols).coerceAtMost(prefs.cols - sx).coerceAtLeast(0)
+            val anchor = r * prefs.cols + c
+            // απλό πλέγμα + εικονίδιο: «κύλισμα» σαν iPhone· αλλιώς (widgets, ενδιάμεσες γραμμές) σπρώξιμο πάνω/κάτω
+            val moves = if (!Item.isSized(dragged) && prefs.fine <= 1) prefs.reflowMoves(page, cell, ex)
+                else prefs.pushMoves(page, anchor, sx, sy, ex)
+            val at = if (!Item.isSized(dragged) && prefs.fine <= 1) cell else anchor
+            drag.reflow = if (moves.isNullOrEmpty()) null else DragState.Reflow(page, at, moves)
         }
     }
     LaunchedEffect(drag.recent) { if (drag.recent != null) { delay(1200); drag.recent = null } }
@@ -632,6 +653,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                         )
                     } else {
                         val idx = page - dashOffset
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBackdropIcon provides true) {
                         HomePage(
                             idx, prefs, byKey, drag, widgets,
                             onLaunch = ::openApp,
@@ -658,6 +680,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                                 widgetSheet = null
                             }
                         )
+                        }
                     }
                 }
                 }

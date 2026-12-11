@@ -260,7 +260,7 @@ fun ColorPref(title: String, color: Int, onChange: (Int) -> Unit) {
 private fun HomeSection(p: Prefs) {
     Group("Πλέγμα")
     SliderPref("Στήλες", p.portCols, 3..7) { p.portCols = it }
-    SliderPref("Γραμμές", p.portRows, 3..9) { p.portRows = it }
+    SliderPref("Γραμμές", p.portRows, 3..12) { p.portRows = it }
     SwitchPref("Ξεχωριστό πλέγμα στο οριζόντιο", p.landColsPref > 0, "Δική του διάταξη εικονιδίων όταν γυρνάς το κινητό") {
         if (it) { p.landColsPref = 8; p.landRowsPref = 3 } else { p.landColsPref = 0; p.landRowsPref = 0 }
     }
@@ -365,7 +365,7 @@ private fun DockSection(p: Prefs) {
     ColorPref("Χρώμα", p.dockColor) { p.dockColor = it }
     SliderPref("Αδιαφάνεια", p.dockOpacity, 0..100, "%") { p.dockOpacity = it }
     SliderPref("Γωνίες", p.dockCorner, 0..44, "dp") { p.dockCorner = it }
-    SliderPref("Απόσταση από κάτω", p.dockMargin, 0..48, "dp") { p.dockMargin = it }
+    SliderPref("Απόσταση από την άκρη", p.dockMargin, 0..120, "dp") { p.dockMargin = it }
     SwitchPref("Σκιά", p.dockShadow) { p.dockShadow = it }
 }
 
