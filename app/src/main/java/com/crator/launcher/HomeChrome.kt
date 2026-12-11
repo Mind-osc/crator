@@ -399,7 +399,7 @@ class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float, val 
             val win = (reach / step).toInt()
             val p = androidx.compose.ui.graphics.Path().apply {
                 moveTo(0f, th + R)
-                cubicTo(0f, th + R * 0.45f, R * 0.45f, th, R, th)
+                cubicTo(0f, th + R * 0.448f, R * 0.448f, th, R, th)
                 for (i in 0 until n) {
                     var best = th
                     for (j in maxOf(0, i - win)..minOf(n - 1, i + win)) {
@@ -408,14 +408,16 @@ class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float, val 
                         val u = (kotlin.math.abs(i - j) * step / reach).coerceIn(0f, 1f)
                         best = minOf(best, t + th * u * u * (3f - 2f * u))
                     }
-                    lineTo(R + i * step, smin(best, th, g * 2f))
+                    // ομαλή ένωση με το σώμα που ΔΕΝ ανεβάζει τη βάση (το smin άφηνε σκαλοπάτι στις γωνίες)
+                    val dd = th - best; val kk = g * 2f
+                    lineTo(R + i * step, th - if (dd < kk) dd * dd / (2f * kk) else dd - kk / 2f)
                 }
                 lineTo(w - R, th)
-                cubicTo(w - R * 0.45f, th, w, th + R * 0.45f, w, th + R)
+                cubicTo(w - R * 0.448f, th, w, th + R * 0.448f, w, th + R)
                 lineTo(w, hh - R)
-                cubicTo(w, hh - R * 0.45f, w - R * 0.45f, hh, w - R, hh)
+                cubicTo(w, hh - R * 0.448f, w - R * 0.448f, hh, w - R, hh)
                 lineTo(R, hh)
-                cubicTo(R * 0.45f, hh, 0f, hh - R * 0.45f, 0f, hh - R)
+                cubicTo(R * 0.448f, hh, 0f, hh - R * 0.448f, 0f, hh - R)
                 close()
             }
             return androidx.compose.ui.graphics.Outline.Generic(p)
