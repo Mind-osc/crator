@@ -262,6 +262,10 @@ private fun HomeSection(p: Prefs) {
     SliderPref("Στήλες", p.portCols, 3..7) { p.portCols = it }
     SliderPref("Γραμμές", p.portRows, 3..12) { p.portRows = it }
     SliderPref("Μέγεθος εικονιδίων", p.iconSize, 24..96, "dp") { p.iconSize = it }
+    if (GridInfo.maxIcon > 0) Text(
+        "Μέγιστο τώρα: ${GridInfo.maxIcon}dp (το όριο το βάζει το πλάτος της στήλης — λιγότερες στήλες = μεγαλύτερα εικονίδια)",
+        color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+    )
     SwitchPref("Ξεχωριστό πλέγμα στο οριζόντιο", p.landColsPref > 0, "Δική του διάταξη εικονιδίων όταν γυρνάς το κινητό") {
         if (it) { p.landColsPref = 8; p.landRowsPref = 3 } else { p.landColsPref = 0; p.landRowsPref = 0 }
     }

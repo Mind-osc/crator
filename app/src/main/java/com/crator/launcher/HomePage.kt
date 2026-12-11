@@ -173,8 +173,11 @@ internal fun HomePage(
             // ώστε να μπαίνει κλιμακωτά και σφιχτά πάνω από άλλη σειρά
             val baseIcon = minOf(prefs.iconSize.dp, cw - 10.dp)
             val needH = baseIcon + labelH + 6.dp
-            val span = if (prefs.fine <= 1) 1 else kotlin.math.round(needH / ch).toInt().coerceIn(1, prefs.fine)
+            val span = if (prefs.fine <= 1) 1 else kotlin.math.round(needH / ch).toInt().coerceIn(1, prefs.gridRows) // μεγάλο εικονίδιο → πιάνει όσες λεπτές γραμμές χρειάζεται
             androidx.compose.runtime.SideEffect { if (prefs.appSpanY != span) prefs.appSpanY = span }
+            // πραγματικό μέγιστο μέγεθος εικονιδίου με τις τωρινές στήλες/γραμμές (για τη γραμμή επεξεργασίας και τις ρυθμίσεις)
+            val maxNow = (if (prefs.fine > 1) cw - 10.dp else minOf(cw - 10.dp, ch - labelH - 10.dp)).value.toInt().coerceAtLeast(24)
+            androidx.compose.runtime.SideEffect { if (GridInfo.maxIcon != maxNow) GridInfo.maxIcon = maxNow }
             // οριζόντια το κελί είναι χαμηλό: το εικονίδιο μικραίνει ώστε να μην πατάει πάνω στο διπλανό
             val fitIcon = if (prefs.fine > 1 && !prefs.showLabels) (if (maxWidth > maxHeight) minOf(baseIcon, ch * prefs.fine * 1.45f) else baseIcon).coerceAtLeast(24.dp)
                 else minOf(prefs.iconSize.dp, ch * span - labelH - (if (prefs.fine > 1) 4.dp else 10.dp), cw - 10.dp).coerceAtLeast(24.dp)
@@ -263,8 +266,11 @@ internal fun HomePage(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EditStepper(Icons.Rounded.PhotoSizeSelectLarge, "Μέγεθος εικονιδίων", prefs.iconSize,
-                { prefs.iconSize = (prefs.iconSize - 4).coerceAtLeast(24) }, { prefs.iconSize = (prefs.iconSize + 4).coerceAtMost(96) })
+            // δείχνει το μέγεθος που φαίνεται πραγματικά· στο όριο του κελιού το + δεν μεγαλώνει άλλο
+            val maxI = GridInfo.maxIcon.takeIf { it > 0 } ?: 96
+            EditStepper(Icons.Rounded.PhotoSizeSelectLarge, "Μέγεθος εικονιδίων", minOf(prefs.iconSize, maxI),
+                { prefs.iconSize = (minOf(prefs.iconSize, maxI) - 4).coerceAtLeast(24) }, { prefs.iconSize = (prefs.iconSize + 4).coerceAtMost(minOf(96, maxI)) },
+                atMax = prefs.iconSize >= maxI)
             EditStepper(Icons.Rounded.TableRows, "Γραμμές", prefs.rows,
                 { prefs.rows = (prefs.rows - 1).coerceAtLeast(3) }, { prefs.rows = (prefs.rows + 1).coerceAtMost(12) })
             EditStepper(Icons.Rounded.ViewColumn, "Στήλες", prefs.cols,
@@ -285,7 +291,7 @@ internal fun HomePage(
 
 /** − εικονίδιο/τιμή + : μικρό βήμα ρύθμισης για τη γραμμή επεξεργασίας */
 @Composable
-private fun EditStepper(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, value: Int, onMinus: () -> Unit, onPlus: () -> Unit) {
+private fun EditStepper(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, value: Int, onMinus: () -> Unit, onPlus: () -> Unit, atMax: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = "$desc −", onClick = onMinus), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Remove, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
@@ -295,7 +301,10 @@ private fun EditStepper(icon: androidx.compose.ui.graphics.vector.ImageVector, d
             Text("$value", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClickLabel = "$desc +", onClick = onPlus), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Add, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.Add, null, tint = Color.White.copy(alpha = if (atMax) 0.3f else 0.85f), modifier = Modifier.size(15.dp))
         }
     }
 }
+
+/** Πληροφορίες πλέγματος που υπολογίζει η αρχική (π.χ. πόσο μπορεί να μεγαλώσει ένα εικονίδιο τώρα) */
+object GridInfo { var maxIcon by androidx.compose.runtime.mutableIntStateOf(0) }
