@@ -210,7 +210,7 @@ internal fun Dock(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalNoIconShadow provides glassDock) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalNoIconShadow provides glassDock, LocalGlassSeesIcons provides true) {
     Box((if (floating) Modifier.wrapContentWidth() else Modifier.fillMaxWidth()).onGloballyPositioned { drag.dockRect = it.boundsInWindow() }, contentAlignment = Alignment.Center) {
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)

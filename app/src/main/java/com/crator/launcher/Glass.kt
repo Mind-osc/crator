@@ -68,6 +68,11 @@ object Glass {
     var light by mutableStateOf(false)
     /** 0..1 διάθλαση στις άκρες */
     var refraction by mutableFloatStateOf(0.6f)
+    /** ταπετσαρία + τα εικονίδια της αρχικής (θολά) */
+    var backdropIcons by mutableStateOf<ImageBitmap?>(null)
+        private set
+    /** false όσο κυλάει η σελίδα ή όταν είσαι στο ταμπλό: τότε κανένα γυαλί δεν δείχνει εικονίδια */
+    var iconsLive by mutableStateOf(true)
     var backdrop by mutableStateOf<ImageBitmap?>(null)
         private set
     /** true αν διαβάσαμε την πραγματική ταπετσαρία (αλλιώς χρώματα της ταπετσαρίας) */
@@ -145,12 +150,17 @@ object Glass {
         val src = source ?: return
         val r = (frost * 14f).roundToInt()
         val list = icons.values.toList()
-        val out = withContext(Dispatchers.Default) { blur(composite(src, list), r) }
-        backdrop = out.asImageBitmap()
+        // δύο φόντα: μόνο ταπετσαρία (ταμπλό, άλλες σελίδες) και ταπετσαρία + εικονίδια (dock, ίδια σελίδα)
+        val (plain, withIcons) = withContext(Dispatchers.Default) {
+            val p = blur(src, r)
+            p to (if (list.isEmpty()) p else blur(composite(src, list), r))
+        }
+        backdrop = plain.asImageBitmap()
+        backdropIcons = if (withIcons === plain) backdrop else withIcons.asImageBitmap()
         version++
     }
 
-    fun release() { source = null; backdrop = null }
+    fun release() { source = null; backdrop = null; backdropIcons = null }
 
     private fun loadSource(ctx: Context): Bitmap {
         val wm = WallpaperManager.getInstance(ctx)
@@ -328,13 +338,15 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val posState = remember { mutableStateOf(Offset.Zero) }
     val frame = LocalGlassFrame.current
+    val seesIcons = LocalGlassSeesIcons.current
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(Glass.SHADER) }.getOrNull() else null }
     val holder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader]
     this
         .onPlaced { coords[0] = it }
         .onGloballyPositioned { posState.value = it.positionInWindow() }
         .drawBehind {
-            val bmp = Glass.backdrop
+            // μόνο το dock και τα γυάλινα της ίδιας σελίδας «βλέπουν» τα εικονίδια, και μόνο όταν η σελίδα είναι ακίνητη
+            val bmp = if (seesIcons && Glass.iconsLive) (Glass.backdropIcons ?: Glass.backdrop) else Glass.backdrop
             Glass.version // ξαναζωγραφίζει όταν αλλάζει το θόλωμα
             Glass.motion // ...και σε κάθε καρέ που κινείται η σελίδα
             posState.value
@@ -435,3 +447,6 @@ internal fun squareToQuad(p0: Offset, p1: Offset, p2: Offset, p3: Offset): Float
         g, h, 1f
     )
 }
+
+/** true στο dock και στην αρχική σελίδα: το γυαλί εκεί δείχνει και τα εικονίδια από πίσω */
+val LocalGlassSeesIcons = androidx.compose.runtime.compositionLocalOf { false }

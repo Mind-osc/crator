@@ -192,6 +192,14 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     val anySheet = sheetApp != null || folderOpen != null || folderSheet != null || widgetSheet != null || homeMenu
 
     val floatDock = prefs.dockEdge != 0 || DockMove.active
+    // εικονίδια μέσα στο γυαλί: όχι όσο κυλάει η σελίδα, όχι στο ταμπλό (αλλιώς έμεναν χρώματα σε παλιές θέσεις)
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.isScrollInProgress || pager.currentPageOffsetFraction != 0f || pager.currentPage < dashOffset }
+            .collectLatest { busy ->
+                if (busy) Glass.iconsLive = false
+                else { delay(300); Glass.iconsLive = true } // πρώτα ξαναφτιάχνεται το φόντο με τις νέες θέσεις
+            }
+    }
     // το dock στο πλάι/πάνω «σπρώχνει» τα εικονίδια της αρχικής (ομαλά), για να μην κρύβεται τίποτα
     var dockThick by remember { mutableStateOf(0) }
     val thickDp = with(androidx.compose.ui.platform.LocalDensity.current) { dockThick.toDp() }
@@ -653,7 +661,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                         )
                     } else {
                         val idx = page - dashOffset
-                        androidx.compose.runtime.CompositionLocalProvider(LocalBackdropIcon provides true) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalBackdropIcon provides true, LocalGlassSeesIcons provides true) {
                         HomePage(
                             idx, prefs, byKey, drag, widgets,
                             onLaunch = ::openApp,
