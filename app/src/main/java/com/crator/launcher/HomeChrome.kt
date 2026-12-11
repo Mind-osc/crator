@@ -324,7 +324,7 @@ class DockTabShape(
  * τα «αγκαλιάζει» με το ίδιο κενό g παντού, σβήνοντας ομαλά (smooth-min) στο σώμα χωρίς γωνίες.
  * Όλα σε px. b = πάχος κουμπιού, len = μήκος κάθε κουμπιού, drop = πόσο χαμηλώνουν οι άκρες.
  */
-class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float) {
+class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float, val reach: Float) {
     val pillsW = 2 * len + g
     val h = b + drop               // ύψος της ζώνης των κουμπιών
     val th = g + h                 // πού ξεκινάει το σώμα (από την κορυφή του dock)
@@ -391,15 +391,24 @@ class DockHump(val b: Float, val g: Float, val len: Float, val drop: Float) {
             if (w <= 0f || hh <= th) return androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, hh))
             val R = bodyR.coerceAtMost((hh - th) / 2f).coerceAtMost(w / 2f)
             val ox = (w - pillsW) / 2f
-            val k = g * 3f
+            // κάθε σημείο της κάψουλας «ρίχνει» μια απαλή φούστα (smoothstep σε πλάτος reach) → φαρδιά, ομαλή
+            // καμπύλη ως το σώμα, χωρίς το κάθετο σκαλοπάτι που άφηνε η άκρη της κάψουλας
+            val step = 1.5f
+            val n = ((w - 2 * R) / step).toInt().coerceAtLeast(1)
+            val raw = FloatArray(n) { top(R + it * step - ox) }
+            val win = (reach / step).toInt()
             val p = androidx.compose.ui.graphics.Path().apply {
                 moveTo(0f, th + R)
                 cubicTo(0f, th + R * 0.45f, R * 0.45f, th, R, th)
-                var x = R
-                while (x < w - R) {
-                    val t = top(x - ox)
-                    lineTo(x, if (t == Float.MAX_VALUE) th else smin(t, th, k))
-                    x += 1.5f
+                for (i in 0 until n) {
+                    var best = th
+                    for (j in maxOf(0, i - win)..minOf(n - 1, i + win)) {
+                        val t = raw[j]
+                        if (t == Float.MAX_VALUE) continue
+                        val u = (kotlin.math.abs(i - j) * step / reach).coerceIn(0f, 1f)
+                        best = minOf(best, t + th * u * u * (3f - 2f * u))
+                    }
+                    lineTo(R + i * step, smin(best, th, g * 2f))
                 }
                 lineTo(w - R, th)
                 cubicTo(w - R * 0.45f, th, w, th + R * 0.45f, w, th + R)

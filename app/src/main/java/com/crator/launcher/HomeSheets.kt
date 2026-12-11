@@ -159,8 +159,8 @@ internal fun Dock(
     val round = prefs.iconShape == IconShape.Circle || (prefs.iconShape == IconShape.Original && prefs.iconPack.isNotEmpty())
     val bodyR = if (round) size / 2 + g else size * 0.3f + g
     val btn = 26.dp // πάχος των κουμπιών στο «λοφάκι»: αναζήτηση + φακός
-    // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 76dp το καθένα, οι άκρες χαμηλώνουν 9dp)
-    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 76.dp.toPx(), 9.dp.toPx()) } } else null
+    // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 76dp το καθένα, οι άκρες χαμηλώνουν 9dp, το λοφάκι σβήνει σε 80dp)
+    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 76.dp.toPx(), 9.dp.toPx(), 80.dp.toPx()) } } else null
     val shape: androidx.compose.ui.graphics.Shape = when {
         // η αναζήτηση μέσα: το φόντο ανεβαίνει γύρω από τα δύο καμπύλα κουμπιά, με κενό g ολόγυρα
         hump != null -> with(dens) { remember(hump, bodyR) { hump.shape(bodyR.toPx()) } }
