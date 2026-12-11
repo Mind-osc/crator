@@ -193,7 +193,13 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
 
     val floatDock = prefs.dockEdge != 0 || DockMove.active
     if (!floatDock) drag.dockAxis = 0
-    LaunchedEffect(DockMove.active) { if (DockMove.active) { overlay = Overlay.None; sheetApp = null; folderOpen = null; folderSheet = null; widgetSheet = null; homeMenu = false } }
+    LaunchedEffect(DockMove.active) {
+        if (DockMove.active) {
+            overlay = Overlay.None; sheetApp = null; folderOpen = null; folderSheet = null; widgetSheet = null; homeMenu = false
+            // πάντα στην αρχική σελίδα (όχι στο ταμπλό, όπου το dock κρύβεται)
+            if (pager.currentPage < dashOffset) pager.scrollToPage(dashOffset)
+        }
+    }
     BackHandler(enabled = DockMove.active) { DockMove.active = false }
 
     fun closeAll() {
@@ -678,7 +684,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
             // dock σε άλλη άκρη ή σε μετακίνηση: αιωρείται πάνω από την αρχική οθόνη
             if (floatDock) FloatingDock(prefs, drag, fade = {
                 val pos = pager.currentPage + pager.currentPageOffsetFraction
-                if (prefs.dashboardEnabled) (1f - pos).coerceIn(0f, 1f) else 0f
+                if (DockMove.active || !prefs.dashboardEnabled) 0f else (1f - pos).coerceIn(0f, 1f)
             }) { rot ->
                 Dock(
                     prefs, byKey, drag,

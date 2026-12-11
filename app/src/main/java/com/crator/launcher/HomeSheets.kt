@@ -170,9 +170,9 @@ internal fun Dock(
         else -> size * 0.3f
     }
     val bodyR = if (round) size / 2 + g else iconR + g
-    val btn = 26.dp // πάχος των κουμπιών στο «λοφάκι»: αναζήτηση + φακός
-    // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 76dp το καθένα, οι άκρες χαμηλώνουν 9dp, το λοφάκι «αγκαλιάζει» σφιχτά, σβήνει σε 34dp)
-    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 76.dp.toPx(), 9.dp.toPx(), 34.dp.toPx()) } } else null
+    val btn = 13.dp // πάχος των λεπτών κουμπιών στο «λοφάκι»: αναζήτηση (βυσσινί) + φακός (γαλάζιο→μπλε)
+    // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 38dp το καθένα, οι άκρες χαμηλώνουν 4dp, το λοφάκι «αγκαλιάζει» σφιχτά, σβήνει σε 30dp)
+    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 38.dp.toPx(), 4.dp.toPx(), 30.dp.toPx()) } } else null
     val shape: androidx.compose.ui.graphics.Shape = when {
         // η αναζήτηση μέσα: το φόντο ανεβαίνει γύρω από τα δύο καμπύλα κουμπιά, με κενό g ολόγυρα
         hump != null -> with(dens) { remember(hump, bodyR) { hump.shape(bodyR.toPx()) } }
@@ -230,27 +230,20 @@ internal fun Dock(
                     val rightShape = remember(hp) { hp.pillShape(false) }
                     val leftCap = remember(hp) { hp.capsule(true) }
                     val rightCap = remember(hp) { hp.capsule(false) }
-                    // αριστερά: αναζήτηση, το εικονίδιο στην εσωτερική (ψηλή) άκρη
+                    // χωρίς εικονίδια: λεπτή απόχρωση. Αριστερά αναζήτηση (βυσσινί), δεξιά φακός (γαλάζιο → μπλε)
                     Box(
                         Modifier.align(Alignment.TopStart).size(pw, with(dens) { hp.h.toDp() })
-                            .smokedGlass(leftShape, alpha = 0.5f, capsule = leftCap).clickable(onClick = onSearch)
-                    ) {
-                        Box(Modifier.align(Alignment.TopEnd).size(btn).graphicsLayer { rotationZ = iconRot }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Search, "Αναζήτηση", tint = Smoke.pearl, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                    // δεξιά: φακός
+                            .smokedGlass(leftShape, alpha = 0.5f, tint = Color(0xFF7A1F3D), capsule = leftCap)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF5E1230).copy(alpha = 0.35f), Color(0xFFA0284F).copy(alpha = 0.45f))), leftShape)
+                            .clickable(onClickLabel = "Αναζήτηση", onClick = onSearch)
+                    )
+                    val torchA = if (torchOn) 0.85f else 0.4f // αναμμένος φακός: φωτίζει
                     Box(
                         Modifier.align(Alignment.TopEnd).size(pw, with(dens) { hp.h.toDp() })
-                            .smokedGlass(rightShape, alpha = 0.5f, capsule = rightCap).clickable { DashHooks.torch.value = Actions.toggleTorch(ctxT) }
-                    ) {
-                        Box(Modifier.align(Alignment.TopStart).size(btn).graphicsLayer { rotationZ = iconRot }, contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                                "Φακός", tint = if (torchOn) Color(0xFFFFD60A) else Smoke.pearl, modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                            .smokedGlass(rightShape, alpha = 0.5f, tint = Color(0xFF2F7DE1), capsule = rightCap)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF8FD3FF).copy(alpha = torchA), Color(0xFF1E5BFF).copy(alpha = torchA))), rightShape)
+                            .clickable(onClickLabel = "Φακός") { DashHooks.torch.value = Actions.toggleTorch(ctxT) }
+                    )
                 }
             } else if (inDock) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
             if (items.isEmpty()) {
