@@ -173,7 +173,7 @@ internal fun Dock(
     val bodyR = if (round) size / 2 + g else iconR + g
     val btn = 13.dp // πάχος των λεπτών κουμπιών στο «λοφάκι»: αναζήτηση (βυσσινί) + φακός (γαλάζιο→μπλε)
     // μακρόστενα καμπύλα κουμπιά που ακολουθούν το λοφάκι (μήκος 38dp το καθένα, οι άκρες χαμηλώνουν 4dp, το λοφάκι «αγκαλιάζει» σφιχτά, σβήνει σε 30dp)
-    val hump = if (iso && inDock) with(dens) { remember(g, btn) { DockHump(btn.toPx(), g.toPx(), 38.dp.toPx(), 4.dp.toPx(), 30.dp.toPx()) } } else null
+    val hump: DockHump? = null // τα κουμπιά πάνω από το dock αφαιρέθηκαν· σκέτο, ισομετρικό σχήμα
     val shape: androidx.compose.ui.graphics.Shape = when {
         // η αναζήτηση μέσα: το φόντο ανεβαίνει γύρω από τα δύο καμπύλα κουμπιά, με κενό g ολόγυρα
         hump != null -> with(dens) { remember(hump, bodyR) { hump.shape(bodyR.toPx()) } }
@@ -215,38 +215,10 @@ internal fun Dock(
         Column(
             outer.graphicsLayer { scaleX = dockScale; scaleY = dockScale }.then(shadow).clip(shape).then(bg)
                 .then(if (hot) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), shape) else Modifier)
-                .then(if (iso) Modifier.padding(start = g, end = g, top = if (inDock) g else g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
+                .then(if (iso) Modifier.padding(start = g, end = g, top = g - 2.dp, bottom = g - 2.dp) else Modifier.padding(vertical = 10.dp, horizontal = 8.dp))
         ) {
-            if (inDock && iso) {
-                // μόνο εικονίδια: αναζήτηση + φακός, κενό g ανάμεσα και ολόγυρα
-                val ctxT = androidx.compose.ui.platform.LocalContext.current
-                val torchOn by DashHooks.torch
-                val hp = hump!!
-                Box(
-                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = g - 2.dp) // όχι fillMaxWidth: θα φούσκωνε το dock
-                        .size(with(dens) { hp.pillsW.toDp() }, with(dens) { hp.h.toDp() })
-                ) {
-                    val pw = with(dens) { hp.pillW.toDp() }
-                    val leftShape = remember(hp) { hp.pillShape(true) }
-                    val rightShape = remember(hp) { hp.pillShape(false) }
-                    val leftCap = remember(hp) { hp.capsule(true) }
-                    val rightCap = remember(hp) { hp.capsule(false) }
-                    // χωρίς εικονίδια: λεπτή απόχρωση. Αριστερά αναζήτηση (βυσσινί), δεξιά φακός (γαλάζιο → μπλε)
-                    Box(
-                        Modifier.align(Alignment.TopStart).size(pw, with(dens) { hp.h.toDp() })
-                            .smokedGlass(leftShape, alpha = 0.5f, tint = Color(0xFF7A1F3D), capsule = leftCap)
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF5E1230).copy(alpha = 0.35f), Color(0xFFA0284F).copy(alpha = 0.45f))), leftShape)
-                            .clickable(onClickLabel = "Αναζήτηση", onClick = onSearch)
-                    )
-                    val torchA = if (torchOn) 0.85f else 0.4f // αναμμένος φακός: φωτίζει
-                    Box(
-                        Modifier.align(Alignment.TopEnd).size(pw, with(dens) { hp.h.toDp() })
-                            .smokedGlass(rightShape, alpha = 0.5f, tint = Color(0xFF2F7DE1), capsule = rightCap)
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF8FD3FF).copy(alpha = torchA), Color(0xFF1E5BFF).copy(alpha = torchA))), rightShape)
-                            .clickable(onClickLabel = "Φακός") { DashHooks.torch.value = Actions.toggleTorch(ctxT) }
-                    )
-                }
-            } else if (inDock) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
+            // γυάλινο dock: χωρίς κουμπιά από πάνω (η αναζήτηση ανοίγει με σύρσιμο προς τα κάτω)
+            if (inDock && !iso) SearchPill(prefs, Modifier.padding(6.dp, 0.dp, 6.dp, 8.dp), onClick = onSearch)
             if (items.isEmpty()) {
                 Text("Σύρε εδώ εφαρμογές για το dock", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             } else if (style == DockStyle.Carousel) {
