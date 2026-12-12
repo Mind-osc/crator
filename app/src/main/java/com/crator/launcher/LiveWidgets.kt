@@ -231,15 +231,12 @@ fun MediaCard(mod: Modifier, enabled: Boolean, onAccess: (Access) -> Unit) {
     val feed by MediaFeed.get(ctx).collectAsStateWithLifecycle(Feed.Loading)
     FeedCard(feed, "Μουσική", LivePal.media[0], mod, enabled, onAccess) { np ->
         if (np == null) {
-            Row(Modifier.fillMaxSize().clickable(enabled = enabled) { openMusic(ctx) }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(track), contentAlignment = Alignment.Center) {
+            // εικονίδιο αριστερά, ο τίτλος ακριβώς στο κέντρο της κάρτας (χωρίς δεύτερη γραμμή)
+            Box(Modifier.fillMaxSize().clickable(enabled = enabled) { openMusic(ctx) }) {
+                Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(track), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MusicNote, null, tint = LivePal.media[0], modifier = Modifier.size(28.dp))
                 }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    DashTitle("Δεν παίζει τίποτα")
-                    Meta("Πάτα για μουσική")
-                }
+                Box(Modifier.align(Alignment.Center)) { DashTitle("Δεν παίζει τίποτα") }
             }
             return@FeedCard
         }
