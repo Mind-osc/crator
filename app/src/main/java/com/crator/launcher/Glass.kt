@@ -401,7 +401,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     shader.setFloatUniform("bezel", bezel)
                     shader.setFloatUniform("strength", Glass.refraction * 1.8f)
                     shader.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)
-                    shader.setFloatUniform("rim", if (light) 0.35f else 0.18f + 0.14f * (1f - Glass.dark))
+                    shader.setFloatUniform("rim", if (light) 0.14f else 0.07f + 0.05f * (1f - Glass.dark)) // πιο αχνή λάμψη από πάνω
                     drawOutline(outline, ShaderBrush(shader))
                 } else {
                     // Android 12: χωρίς διάθλαση — μόνο το θολό κομμάτι + απόχρωση
@@ -421,7 +421,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
             // λεπτή ακμή 1px (φωτεινή πάνω, σβήνει κάτω)
             if (edge) drawOutline(
                 outline,
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))),
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))),
                 style = Stroke(1.dp.toPx())
             )
         }
