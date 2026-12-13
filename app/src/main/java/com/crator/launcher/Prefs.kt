@@ -100,6 +100,9 @@ class Prefs(private val context: Context) {
     /** Πόσες λεπτές γραμμές πιάνει ένα εικονίδιο (υπολογίζεται από το μέγεθος της οθόνης) */
     var appSpanY by androidx.compose.runtime.mutableIntStateOf(1)
     var homePages by int("home_pages", 2)
+    /** Νέα εγκατάσταση → συντόμευση στην αρχική, από αυτή τη σελίδα (1..8) και μετά */
+    var newAppsToHome by bool("new_apps_home", true)
+    var newAppsPage by int("new_apps_page", 2)
     var clockStyle by enm("clock_style", ClockStyle.Big)
     var pageIndicator by bool("page_indicator", true)
     var searchPos by enm("search_pos", SearchPos.AboveDock)

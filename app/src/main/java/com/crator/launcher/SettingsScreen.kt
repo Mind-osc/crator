@@ -276,6 +276,8 @@ private fun HomeSection(p: Prefs) {
     ChoicePref("Ενδιάμεσες γραμμές", listOf(1, 2, 3, 4), p.fine, { when (it) { 1 -> "Όχι"; 2 -> "Μισά"; 3 -> "Τρίτα"; else -> "Τέταρτα" } }) { p.setFineGrid(it) }
     SliderPref("Σελίδες αρχικής", p.homePages, 1..8) { p.homePages = it }
     SwitchPref("Δείκτης σελίδων", p.pageIndicator) { p.pageIndicator = it }
+    SwitchPref("Νέες εφαρμογές στην αρχική", p.newAppsToHome, "Μόλις εγκαταστήσεις εφαρμογή, μπαίνει συντόμευση στην πρώτη ελεύθερη θέση") { p.newAppsToHome = it }
+    if (p.newAppsToHome) SliderPref("Από τη σελίδα", p.newAppsPage, 1..8) { p.newAppsPage = it }
     Group("Ρολόι")
     ChoicePref("Στυλ ρολογιού", ClockStyle.entries, p.clockStyle, { it.label }) { p.clockStyle = it }
     Group("Μπάρα αναζήτησης")

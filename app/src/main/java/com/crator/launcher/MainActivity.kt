@@ -42,6 +42,10 @@ class MainActivity : ComponentActivity() {
                 extra.mapNotNull { repo.firstAppOf(it) }.filter { it !in dock }.forEach { prefs.addToHome(it, 0) }
             }
         }
+        // νέα εγκατάσταση → συντόμευση στην αρχική (2η σελίδα και μετά, ρυθμίζεται)
+        repo.onNewApps = { list ->
+            if (prefs.newAppsToHome) list.forEach { prefs.placeNewApp(it.key, prefs.newAppsPage - 1) }
+        }
         repo.load()
         LiveScope.init(this)
         FrameRate.bind(this)

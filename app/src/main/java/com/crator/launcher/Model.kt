@@ -128,6 +128,20 @@ fun Prefs.placeOnHome(item: String, preferPage: Int = 0): Boolean {
 
 fun Prefs.addToHome(key: String, preferPage: Int = 0) = placeOnHome(key, preferPage)
 
+/**
+ * Νέα εφαρμογή: πρώτη ελεύθερη θέση από τη σελίδα `fromPage` (0-based) και μετά — ΟΧΙ σε προηγούμενες σελίδες.
+ * Αν λείπουν σελίδες ή είναι γεμάτες, προσθέτει σελίδα (ως 8)· μόνο τότε πέφτει σε όποια ελεύθερη θέση υπάρχει.
+ */
+fun Prefs.placeNewApp(key: String, fromPage: Int) {
+    if (isOnHome(key) || isInDock(key)) return
+    val (sx, sy) = spanOf(key)
+    val start = fromPage.coerceIn(0, 7)
+    while (homePages <= start && homePages < 8) homePages = homePages + 1
+    for (p in start.coerceAtMost(homePages - 1) until homePages) findSpot(p, sx, sy)?.let { setHome(p, it, key); return }
+    if (homePages < 8) { homePages = homePages + 1; setHome(homePages - 1, 0, key); return }
+    placeOnHome(key, start)
+}
+
 fun Prefs.removeFromHome(item: String) {
     pages = pages.map { m -> m.filterValues { it != item } }
 }

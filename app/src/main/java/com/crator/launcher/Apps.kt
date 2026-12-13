@@ -110,10 +110,26 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
     var pack: IconPack? = null
         private set
     var onLoaded: (() -> Unit)? = null
+    /** Καινούργιες εφαρμογές (νέα εγκατάσταση, όχι ενημέρωση): για συντόμευση στην αρχική */
+    var onNewApps: ((List<AppInfo>) -> Unit)? = null
+
+    /** Μετά την ανανέωση της λίστας: όσες εφαρμογές του πακέτου δεν υπήρχαν πριν → νέες */
+    private fun announceNew(pkg: String, before: Set<String>) {
+        scope.launch {
+            mutex.withLock { } // περιμένει να τελειώσει η ανανέωση που ξεκίνησε πριν
+            val added = apps.value.filter { it.component.packageName == pkg && it.key !in before }
+            if (added.isNotEmpty()) onNewApps?.invoke(added)
+        }
+    }
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = refresh(listOfNotNull(packageName))
-        override fun onPackageAdded(packageName: String?, user: UserHandle?) = refresh(listOfNotNull(packageName))
+        override fun onPackageAdded(packageName: String?, user: UserHandle?) {
+            // λίστα ΠΡΙΝ την ανανέωση· άδεια = ακόμα φορτώνει, δεν ξέρουμε τι είναι «νέο»
+            val before = apps.value.map { it.key }.toSet()
+            refresh(listOfNotNull(packageName))
+            if (packageName != null && before.isNotEmpty()) announceNew(packageName, before)
+        }
         override fun onPackageChanged(packageName: String?, user: UserHandle?) = refresh(listOfNotNull(packageName))
         override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = refresh(packageNames?.toList().orEmpty())
         override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = refresh(packageNames?.toList().orEmpty())
