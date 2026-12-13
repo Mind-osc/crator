@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         }
         repo.load()
         LiveScope.init(this)
+        FrameRate.bind(this)
         Motion.bind(prefs, Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))
 
         setContent {
@@ -101,7 +102,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // κάθε άγγιγμα: 120Hz για όσο κινείσαι (αφήνεται μόνο του όταν ηρεμήσει)
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        FrameRate.boost()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onDestroy() {
+        FrameRate.unbind(this)
         repo.dispose()
         super.onDestroy()
     }

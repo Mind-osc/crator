@@ -166,6 +166,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         var afterRelease = 0
         var settled = true
         snapshotFlow { Triple(pager.currentPage + pager.currentPageOffsetFraction, pager.isScrollInProgress, draggedNow) }.collect { (pos, moving, dragging) ->
+            if (moving) FrameRate.boost() // και οι αυτόματες κινήσεις (fling, κλείδωμα σελίδας) στα 120Hz
             if (Glass.enabled) Glass.motion++ // το γυαλί ακολουθεί τη σελίδα καρέ-καρέ
             val step = kotlin.math.floor(pos * 8f).toInt()
             val sound = prefs.dashTickSound && prefs.dashboardEnabled && pos < 1f
@@ -268,7 +269,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     // Συρτάρι «διαδραστικό» (σαν Nova): η πρόοδος 0..1 ακολουθεί το δάχτυλο
     val drawerP = remember { androidx.compose.animation.core.Animatable(0f) }
     // το γυαλί του συρταριού ακολουθεί το άνοιγμα καρέ-καρέ
-    LaunchedEffect(Unit) { snapshotFlow { drawerP.value }.collect { if (Glass.enabled) Glass.motion++ } }
+    LaunchedEffect(Unit) { snapshotFlow { drawerP.value }.collect { FrameRate.boost(); if (Glass.enabled) Glass.motion++ } }
     var drawerDragging by remember { mutableStateOf(false) }
     var drawerReleasing by remember { mutableStateOf(false) }
     // απόσταση που διανύει το δάχτυλο για 0→1: το συρτάρι κινείται ακριβώς όσο το δάχτυλο (1:1)
