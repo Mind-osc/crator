@@ -369,7 +369,8 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                 val radius = when (outline) {
                     is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
                     is Outline.Rectangle -> 0f
-                    else -> minOf(size.width, size.height) / 2f
+                    // γενικό σχήμα (π.χ. squircle φακέλου): ΟΧΙ κύκλος — αλλιώς φαινόταν κυκλική «σκιά» στις γωνίες
+                    else -> minOf(size.width, size.height) * 0.3f
                 }.coerceAtMost(minOf(size.width, size.height) / 2f)
                 if (shader != null) {
                     if (holder[0] !== bmp) {
