@@ -392,7 +392,8 @@ class IconPack(private val res: Resources, private val pkg: String, private val 
             "com.android.launcher.theme", "com.motorola.launcher.ICONPACK", "net.oneplus.launcher.icons.ACTION_PICK_ICON",
             "com.novalauncher.THEME_PICKER"
         )
-        @Volatile private var cached: List<Pair<String, String>>? = null
+        @Volatile var cached: List<Pair<String, String>>? = null
+            private set
 
         /**
          * Όλα τα icon packs. Πολλά packs δηλώνουν μόνο κατηγορία ή δική τους ενέργεια, οπότε εκτός από τις γνωστές
@@ -421,10 +422,12 @@ class IconPack(private val res: Resources, private val pkg: String, private val 
                 pm.getInstalledApplications(0).forEach { ai ->
                     val pkg = ai.packageName
                     if (pkg in out || pkg == ctx.packageName) return@forEach
+                    // συστημικές εφαρμογές δεν είναι icon packs: τις προσπερνάμε (γρηγορότερο)
+                    if (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0) return@forEach
                     val has = runCatching {
                         val res = pm.getResourcesForApplication(ai)
                         res.getIdentifier("appfilter", "xml", pkg) != 0 ||
-                            (res.assets.list("")?.contains("appfilter.xml") == true)
+                            runCatching { res.assets.open("appfilter.xml").close(); true }.getOrDefault(false)
                     }.getOrDefault(false)
                     if (has) out[pkg] = pm.getApplicationLabel(ai).toString()
                 }

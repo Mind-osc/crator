@@ -336,12 +336,15 @@ private fun IconsSection(p: Prefs, repo: AppRepository) {
     }
     Group("Icon pack")
     // η αναζήτηση σε όλες τις εφαρμογές είναι βαριά: στο παρασκήνιο
-    val packs by produceState(emptyList<Pair<String, String>>()) { value = withContext(Dispatchers.Default) { IconPack.list(ctx, refresh = true) } }
+    // null = ψάχνει ακόμα (δείχνει αμέσως ό,τι βρέθηκε την προηγούμενη φορά)
+    val packsOrNull by produceState(IconPack.cached) { value = withContext(Dispatchers.Default) { IconPack.list(ctx, refresh = true) } }
+    val packs = packsOrNull.orEmpty()
     ChoicePref("Πακέτο", listOf("" to "Κανένα") + packs, packs.firstOrNull { it.first == p.iconPack } ?: ("" to "Κανένα"), { it.second }) {
         p.iconPack = it.first; repo.load()
     }
     if (packs.isNotEmpty()) Text("${packs.size} icon packs· για ένα εικονίδιο από οποιοδήποτε: παρατεταμένο πάτημα στην εφαρμογή → Εικονίδιο", color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-    if (packs.isEmpty()) Text("Δεν βρέθηκαν icon packs. Εγκατέστησε ένα από το Play Store (συμβατά με Nova/ADW).", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+    if (packsOrNull == null) Text("Αναζήτηση icon packs…", color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+    else if (packs.isEmpty()) Text("Δεν βρέθηκαν icon packs. Εγκατέστησε ένα από το Play Store (συμβατά με Nova/ADW).", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(4.dp))
     if (p.iconOverrides.isNotEmpty()) TextButton(onClick = { p.iconOverrides = emptyMap(); repo.load() }) { Text("Επαναφορά προσαρμοσμένων εικονιδίων") }
     Group("Ετικέτες")
     SwitchPref("Εμφάνιση ετικετών", p.showLabels) { p.showLabels = it }
