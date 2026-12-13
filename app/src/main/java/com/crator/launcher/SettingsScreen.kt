@@ -335,6 +335,7 @@ private fun IconsSection(p: Prefs, repo: AppRepository) {
         ColorPref("Χρώμα φόντου", p.themedBg) { p.themedBg = it }
     }
     Group("Icon pack")
+    SwitchPref("Οπτικό κεντράρισμα", p.opticalCenter, "Εικονίδια με σκιά από κάτω: το σχήμα στη μέση, ευθυγραμμισμένο με τα υπόλοιπα") { p.opticalCenter = it }
     // η αναζήτηση σε όλες τις εφαρμογές είναι βαριά: στο παρασκήνιο
     // null = ψάχνει ακόμα (δείχνει αμέσως ό,τι βρέθηκε την προηγούμενη φορά)
     val packsOrNull by produceState(IconPack.cached) { value = withContext(Dispatchers.Default) { IconPack.list(ctx, refresh = true) } }

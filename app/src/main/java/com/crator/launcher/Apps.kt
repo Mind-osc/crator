@@ -43,6 +43,26 @@ class IconData(val raw: ImageBitmap, val full: ImageBitmap?, val mono: ImageBitm
      * null = το εικονίδιο είναι σκέτο σχέδιο σε διάφανο φόντο (μένει το κανονικό σώμα).
      */
     val fill: IconFill? by lazy { runCatching { analyseFill(raw.asAndroidBitmap()) }.getOrNull() }
+    /**
+     * Οπτικό κέντρο: πολλά packs ζωγραφίζουν σκιά ΚΑΤΩ από το σχήμα, οπότε το σχήμα κάθεται ψηλότερα από το κέντρο.
+     * Κλάσμα του ύψους (θετικό = το συμπαγές σώμα είναι πιο κάτω) — μετράμε μόνο ό,τι είναι σχεδόν αδιαφανές.
+     */
+    val opticalDy: Float by lazy { runCatching { opticalOffset(raw.asAndroidBitmap()) }.getOrDefault(0f) }
+}
+
+private fun opticalOffset(b: Bitmap): Float {
+    val w = b.width; val h = b.height
+    val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h)
+    var top = -1; var bottom = -1
+    for (y in 0 until h) {
+        var solid = 0
+        for (x in 0 until w) if ((px[y * w + x] ushr 24) >= 200) solid++
+        if (solid >= w / 20) { if (top < 0) top = y; bottom = y }
+    }
+    if (top < 0) return 0f
+    val dy = ((top + bottom) / 2f - (h - 1) / 2f) / h
+    // μόνο μικρές διορθώσεις (σκιά/περιθώριο), όχι σχέδια που είναι επίτηδες ψηλά
+    return if (kotlin.math.abs(dy) < 0.005f) 0f else dy.coerceIn(-0.08f, 0.08f)
 }
 
 class IconFill(val color: Int, val scale: Float)

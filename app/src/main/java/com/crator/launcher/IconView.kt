@@ -132,7 +132,9 @@ fun AppIcon(app: AppInfo, size: Dp, prefs: Prefs, modifier: Modifier = Modifier)
             )
         }
         prefs.iconShape == IconShape.Original -> Image(
-            bitmap = ic.raw, contentDescription = null, modifier = base.scale(scale), colorFilter = filter
+            bitmap = ic.raw, contentDescription = null, colorFilter = filter,
+            // οπτικό κεντράρισμα: το συμπαγές σχήμα στη μέση (όχι το σχήμα + τη σκιά του)
+            modifier = base.then(if (prefs.opticalCenter) Modifier.graphicsLayer { translationY = -ic.opticalDy * size.toPx() * scale } else Modifier).scale(scale)
         )
         ic.full != null -> Box(decorated) {
             Image(
@@ -156,9 +158,12 @@ fun AppIcon(app: AppInfo, size: Dp, prefs: Prefs, modifier: Modifier = Modifier)
             decorated.background(if (prefs.iconPlate) Color(prefs.plateColor) else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
+            val k = if (prefs.iconPlate) 0.74f else 1f
             Image(
                 bitmap = ic.raw, contentDescription = null,
-                modifier = Modifier.fillMaxSize(if (prefs.iconPlate) 0.74f else 1f).scale(scale),
+                modifier = Modifier.fillMaxSize(k)
+                    .then(if (prefs.opticalCenter) Modifier.graphicsLayer { translationY = -ic.opticalDy * size.toPx() * k * scale } else Modifier)
+                    .scale(scale),
                 colorFilter = filter
             )
         }

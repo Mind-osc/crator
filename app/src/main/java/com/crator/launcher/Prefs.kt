@@ -193,6 +193,8 @@ class Prefs(private val context: Context) {
     var iconOverrides by PrefState(loadMap("icon_over")) { saveMap("icon_over", it) }
     var folders by PrefState(loadFolders()) { saveFolders(it) }
     var lockLayout by bool("lock_layout", false)
+    /** Οπτικό κεντράρισμα εικονιδίων: το συμπαγές σχήμα στη μέση, όχι μαζί με τη σκιά του pack */
+    var opticalCenter by bool("optical_center", true)
 
     // ---------- Φάκελοι ----------
     var folderStyle by enm("folder_style", FolderStyle.Grid)
