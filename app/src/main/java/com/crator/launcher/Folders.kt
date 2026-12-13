@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
@@ -60,7 +61,7 @@ fun folderBg(f: Folder, prefs: Prefs): Color =
     (if (f.color != 0) Color(f.color) else Color(prefs.folderColor)).copy(alpha = prefs.folderOpacity / 100f)
 
 @Composable
-fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, modifier: Modifier = Modifier) {
+fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, modifier: Modifier = Modifier, open: () -> Float = { 0f }) {
     // ο φάκελος παίρνει το σχήμα των εικονιδίων (squircle όπως του συστήματος), όχι κύκλο
     val shape = shapeFor(if (prefs.iconShape == IconShape.Original) IconShape.Squircle else prefs.iconShape, prefs.iconCorner)
     val apps = f.apps.mapNotNull { byKey[it] }
@@ -70,6 +71,12 @@ fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, m
             .smokedGlass(shape, alpha = prefs.folderOpacity / 100f, tint = if (f.color != 0) Color(f.color) else Color(prefs.folderColor)),
         contentAlignment = Alignment.Center
     ) {
+        // ανοιχτός: αντί για τα εικονίδια (που ήδη φαίνονται από κάτω) ένα βελάκι «κλείσιμο»
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp, null, tint = Smoke.pearl,
+            modifier = Modifier.size(size * 0.5f).graphicsLayer { alpha = open(); val k = 0.7f + 0.3f * open(); scaleX = k; scaleY = k }
+        )
+        Box(Modifier.graphicsLayer { alpha = 1f - open() }, contentAlignment = Alignment.Center) {
         when (prefs.folderStyle) {
             // ισομετρικό πλέγμα 2×2: ίδιο κενό από την άκρη και ανάμεσα (8%), μεγαλύτερα εικονίδια (38%)
             FolderStyle.Grid -> Column(Modifier.size(size).padding(size * 0.08f), verticalArrangement = Arrangement.spacedBy(size * 0.08f)) {
@@ -87,6 +94,7 @@ fun FolderIcon(f: Folder, byKey: Map<String, AppInfo>, prefs: Prefs, size: Dp, m
             }
             FolderStyle.Single -> apps.firstOrNull()?.let { AppIcon(it, size * 0.62f, prefs) }
         }
+        }
     }
 }
 
@@ -101,7 +109,9 @@ fun FolderCell(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     pop: Boolean = false,
-    labelAlpha: () -> Float = { 1f }
+    labelAlpha: () -> Float = { 1f },
+    /** 0..1 πόσο ανοιχτός είναι (συρτάρι): τα μικρά εικονίδια σβήνουν — φαίνονται ήδη στην κάρτα από κάτω */
+    open: () -> Float = { 0f }
 ) {
     val haptic = LocalHapticFeedback.current
     val bounds = remember { arrayOfNulls<Rect>(1) }
@@ -117,7 +127,7 @@ fun FolderCell(
             val r = c.boundsInWindow(); bounds[0] = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
         }) {
             Box {
-                FolderIcon(f, byKey, prefs, size)
+                FolderIcon(f, byKey, prefs, size, open = open)
                 BadgeView(badge, prefs, size, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
             }
         }
