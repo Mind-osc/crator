@@ -2,6 +2,9 @@
 
 package com.crator.launcher
 
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.isImeVisible
 
 import androidx.compose.foundation.layout.WindowInsets
@@ -130,6 +133,20 @@ fun SearchScreen(
     var q by remember { mutableStateOf(seed) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Το πληκτρολόγιο αργεί ~100–200ms να ξεκινήσει: μέχρι τότε η μπάρα/«Πρόσφατες» κάθονταν κάτω και μετά
+    // «πηδούσαν» πάνω. Τώρα μένουν αόρατα ώσπου να αρχίσει να ανεβαίνει, και ανεβαίνουν ΜΑΖΙ του.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withTimeoutOrNull(450L) {
+            androidx.compose.runtime.snapshotFlow { imeInsets.getBottom(density) > 0 }.first { it }
+        }
+        shown = true // ή χωρίς πληκτρολόγιο οθόνης (π.χ. φυσικό): εμφανίζεται μετά από λίγο
+    }
+    val showA by androidx.compose.animation.core.animateFloatAsState(
+        if (shown) 1f else 0f, androidx.compose.animation.core.tween(120), label = "searchIn"
+    )
     // Κρύβεις το πληκτρολόγιο χωρίς να έχεις γράψει τίποτα → η αναζήτηση κλείνει (όχι άδεια οθόνη με μπάρα κάτω)
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val imeOpen = WindowInsets.isImeVisible
@@ -168,7 +185,8 @@ fun SearchScreen(
     Column(
         Modifier.fillMaxSize()
             .clickable(remember { MutableInteractionSource() }, null) { onClose() }
-            .statusBarsPadding().navigationBarsPadding().imePadding(),
+            .statusBarsPadding().navigationBarsPadding().imePadding()
+            .graphicsLayer { alpha = showA },
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom
     ) {
         if (q.isNotBlank()) LazyColumn(
