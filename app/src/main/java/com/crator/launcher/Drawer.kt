@@ -461,6 +461,8 @@ private fun InlineFolder(
             Column(
                 Modifier.fillMaxWidth()
                     .clip(shape)
+                    // γυαλί frost + prism (αν είναι ανοιχτό το γυαλί)· από πάνω το ίδιο ελαφρύ λευκό με την καρτέλα
+                    .then(if (Glass.enabled && prefs.glassFolderMix) Modifier.liquidGlass(shape, Color(prefs.drawerColor), override = FOLDER_LOOK) else Modifier)
                     .background(fill)
                     .padding(vertical = v)
             ) {

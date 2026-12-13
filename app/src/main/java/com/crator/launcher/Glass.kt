@@ -93,6 +93,9 @@ object Glass {
         private set
     var sharpIcons by mutableStateOf<ImageBitmap?>(null)
         private set
+    /** σταθερό frost (≈7.5dp), ανεξάρτητο από το ρυθμιστικό: η μέση του ανοιχτού φακέλου */
+    var frosted by mutableStateOf<ImageBitmap?>(null)
+        private set
     private var density = 3f
 
     private var source: Bitmap? = null // ταπετσαρία σε μικρό μέγεθος, με κορεσμό, χωρίς θόλωμα
@@ -195,18 +198,20 @@ object Glass {
             val p = blur(src, r)
             p to (if (list.isEmpty()) p else blur(composite(src, list), r))
         }
-        // καθαρά φόντα μόνο όταν τα θέλει η εμφάνιση (dome)
+        // καθαρό φόντο: το χείλος του dome και του ανοιχτού φακέλου (frost + prism)
+        sharp = src.asImageBitmap()
         if (look != null && look.rimSharp1 > 0f) {
             val s = withContext(Dispatchers.Default) { if (list.isEmpty()) src else composite(src, list) }
-            sharp = src.asImageBitmap()
             sharpIcons = if (s === src) sharp else s.asImageBitmap()
-        } else { sharp = null; sharpIcons = null }
+        } else sharpIcons = null
+        val rf = (0.25f * 30f * density * scale).roundToInt()
+        frosted = (if (rf == r) plain else withContext(Dispatchers.Default) { blur(src, rf) }).asImageBitmap()
         backdrop = plain.asImageBitmap()
         backdropIcons = if (withIcons === plain) backdrop else withIcons.asImageBitmap()
         version++
     }
 
-    fun release() { source = null; backdrop = null; backdropIcons = null; sharp = null; sharpIcons = null; loadedKey = null }
+    fun release() { source = null; backdrop = null; backdropIcons = null; sharp = null; sharpIcons = null; frosted = null; loadedKey = null }
 
     private fun loadSource(ctx: Context): Bitmap {
         val wm = WallpaperManager.getInstance(ctx)
@@ -426,6 +431,19 @@ val CHARLES_LOOKS: Map<String, CharlesLook> = linkedMapOf(
     ),
 )
 
+/**
+ * Ανοιχτός φάκελος: frost στη μέση, prism στις άκρες. Η γεωμετρία και το ουράνιο τόξο του prism, πάνω σε σταθερό
+ * frost· το χείλος δείχνει το φόντο καθαρό (όπως στο dome), ώστε το ουράνιο τόξο να μη θολώνει.
+ */
+val FOLDER_LOOK = CharlesLook(
+    "Frost + Prism", "Θόλωμα στη μέση, λύγισμα με ουράνιο τόξο στις άκρες.",
+    aimCentre = true, bevel = 195.7f, refract = 197.6f, curve = 3.593f,
+    disperse = floatArrayOf(1.094f, 1f, 0.9055f), tint = 0.059f, tintTone = 1f,
+    light = floatArrayOf(-60.2f, 0.0148f, 188.7f, 1.22f, 0.0015f),
+    rim = floatArrayOf(1.89f, 0.83f, 0f, 0f, 0f, 0.9f, -90f),
+    lips = FloatArray(8), rimSharp0 = 0.35f, rimSharp1 = 0.65f, frostDefault = 25,
+)
+
 const val CHARLES_SHADER = """
 uniform shader img;
 uniform shader sharp;
@@ -542,7 +560,9 @@ val LocalGlassFrame = androidx.compose.runtime.staticCompositionLocalOf<GlassFra
  * @param capsule καμπύλη κάψουλα αντί για στρογγυλεμένο ορθογώνιο: 5 σημεία της κεντρικής γραμμής (x,y ×5, τοπικά px)
  *  και στο τέλος το μισό πάχος → 11 τιμές. Η διάθλαση ακολουθεί τότε την καμπύλη, όχι το κουτί.
  */
-fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true, capsule: FloatArray? = null): Modifier = composed {
+fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Float = -1f, edge: Boolean = true, capsule: FloatArray? = null,
+                         /** δική της εμφάνιση (π.χ. ανοιχτός φάκελος), ανεξάρτητα από τη ρύθμιση */
+                         override: CharlesLook? = null): Modifier = composed {
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val posState = remember { mutableStateOf(Offset.Zero) }
     val frame = LocalGlassFrame.current
@@ -556,7 +576,8 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
         .onGloballyPositioned { posState.value = it.positionInWindow() }
         .drawBehind {
             // μόνο το dock και τα γυάλινα της ίδιας σελίδας «βλέπουν» τα εικονίδια, και μόνο όταν η σελίδα είναι ακίνητη
-            val bmp = if (seesIcons && Glass.iconsLive) (Glass.backdropIcons ?: Glass.backdrop) else Glass.backdrop
+            val bmp = if (override != null) (Glass.frosted ?: Glass.backdrop)
+                else if (seesIcons && Glass.iconsLive) (Glass.backdropIcons ?: Glass.backdrop) else Glass.backdrop
             Glass.version // ξαναζωγραφίζει όταν αλλάζει το θόλωμα
             Glass.motion // ...και σε κάθε καρέ που κινείται η σελίδα
             posState.value
@@ -577,12 +598,12 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
             }
             if (bmp != null) {
                 val radius = when (outline) {
-                    is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
+                    is Outline.Rounded -> outline.roundRect.let { maxOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x, it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x) }
                     is Outline.Rectangle -> 0f
                     // γενικό σχήμα (π.χ. squircle φακέλου): ΟΧΙ κύκλος — αλλιώς φαινόταν κυκλική «σκιά» στις γωνίες
                     else -> minOf(size.width, size.height) * 0.3f
                 }.coerceAtMost(minOf(size.width, size.height) / 2f)
-                val look = Glass.charles
+                val look = override ?: Glass.charles
                 if (look != null && cshader != null) {
                     // ---- οι εμφανίσεις του Charles: prism / dome / crystal / frost ----
                     val sh = cshader
@@ -591,7 +612,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                         holder[1] = BitmapShader(bmp.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                     }
                     sh.setInputShader("img", holder[1] as BitmapShader)
-                    val sb = (if (seesIcons && Glass.iconsLive) (Glass.sharpIcons ?: Glass.sharp) else Glass.sharp) ?: bmp
+                    val sb = (if (override == null && seesIcons && Glass.iconsLive) (Glass.sharpIcons ?: Glass.sharp) else Glass.sharp) ?: bmp
                     if (sharpHolder[0] !== sb) {
                         sharpHolder[0] = sb
                         sharpHolder[1] = BitmapShader(sb.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -621,7 +642,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     sh.setFloatUniform("unit", unit)
                     sh.setFloatUniform("bevel", look.bevel)
                     // ρυθμιστικό διάθλασης: 50% = η μετρημένη τιμή, 0..200%
-                    sh.setFloatUniform("refr", look.refract * Glass.refraction * 2f)
+                    sh.setFloatUniform("refr", look.refract * (if (override != null) 1f else Glass.refraction * 2f))
                     sh.setFloatUniform("curve", look.curve)
                     sh.setFloatUniform("aimC", if (look.aimCentre) 1f else 0f)
                     sh.setFloatUniform("disp", look.disperse[0], look.disperse[1], look.disperse[2])

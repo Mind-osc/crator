@@ -239,6 +239,8 @@ class Prefs(private val context: Context) {
     var glassLight by bool("glass_light", false)
     /** Εμφάνιση γυαλιού: classic (Crator) ή prism / dome / crystal / frost (charles-liquid-glass) */
     var glassLook by str("glass_look", "classic")
+    /** Ανοιχτός φάκελος στο συρτάρι: frost στη μέση + prism στις άκρες */
+    var glassFolderMix by bool("glass_folder_mix", true)
     /** κρ-κρ-κρ (δόνηση/ήχος) όσο γυρνάς προς το ταμπλό */
     var dashTickHaptic by bool("dash_tick_haptic", true)
     var dashTickSound by bool("dash_tick_sound", true)
