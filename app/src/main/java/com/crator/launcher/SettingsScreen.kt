@@ -335,10 +335,12 @@ private fun IconsSection(p: Prefs, repo: AppRepository) {
         ColorPref("Χρώμα φόντου", p.themedBg) { p.themedBg = it }
     }
     Group("Icon pack")
-    val packs = remember { IconPack.list(ctx) }
+    // η αναζήτηση σε όλες τις εφαρμογές είναι βαριά: στο παρασκήνιο
+    val packs by produceState(emptyList<Pair<String, String>>()) { value = withContext(Dispatchers.Default) { IconPack.list(ctx, refresh = true) } }
     ChoicePref("Πακέτο", listOf("" to "Κανένα") + packs, packs.firstOrNull { it.first == p.iconPack } ?: ("" to "Κανένα"), { it.second }) {
         p.iconPack = it.first; repo.load()
     }
+    if (packs.isNotEmpty()) Text("${packs.size} icon packs· για ένα εικονίδιο από οποιοδήποτε: παρατεταμένο πάτημα στην εφαρμογή → Εικονίδιο", color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
     if (packs.isEmpty()) Text("Δεν βρέθηκαν icon packs. Εγκατέστησε ένα από το Play Store (συμβατά με Nova/ADW).", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(4.dp))
     if (p.iconOverrides.isNotEmpty()) TextButton(onClick = { p.iconOverrides = emptyMap(); repo.load() }) { Text("Επαναφορά προσαρμοσμένων εικονιδίων") }
     Group("Ετικέτες")
@@ -554,16 +556,33 @@ private fun AboutSection(activity: MainActivity, p: Prefs) {
 
 @Composable
 fun IconPicker(app: AppInfo, prefs: Prefs, repo: AppRepository, onDone: () -> Unit) {
-    val pack = repo.pack
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var q by remember { mutableStateOf("") }
+    // όλα τα icon packs· ξεκινάει από αυτό που ήδη έχει η εφαρμογή, αλλιώς από το γενικό
+    val packs by produceState<List<Pair<String, String>>?>(null) { value = withContext(Dispatchers.Default) { IconPack.list(ctx) } }
+    val cur = prefs.iconOverrides[app.key]?.takeIf { '|' in it }?.substringBefore('|')
+    var sel by remember { mutableStateOf(cur ?: prefs.iconPack) }
+    LaunchedEffect(packs) { val l = packs; if (l != null && l.isNotEmpty() && l.none { it.first == sel }) sel = l.first().first }
+    val selPack by produceState<IconPack?>(null, sel) { value = if (sel.isBlank()) null else withContext(Dispatchers.Default) { repo.packFor(sel) } }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text("Εικονίδιο · ${app.label}") },
         text = {
-            if (pack == null) {
-                Text("Διάλεξε πρώτα icon pack: Ρυθμίσεις → Εικονίδια → Icon pack.")
-            } else {
-                Column {
+            Column {
+                val l = packs
+                when {
+                    l == null -> Text("Αναζήτηση icon packs…", color = Smoke.mist, fontSize = 12.sp)
+                    l.isEmpty() -> Text("Δεν βρέθηκαν icon packs.")
+                    // ισομετρικό: ίδιο κενό 8dp ανάμεσα στα πακέτα, όπως στις ρυθμίσεις
+                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                        items(l) { (pk, label) ->
+                            FilterChip(selected = pk == sel, onClick = { sel = pk; q = "" }, label = { Text(label) },
+                                colors = FilterChipDefaults.filterChipColors(labelColor = Color.White))
+                        }
+                    }
+                }
+                val pack = selPack
+                if (pack != null) {
                     OutlinedTextField(q, { q = it }, label = { Text("Αναζήτηση") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     // όλα τα εικονίδια του pack (μπορεί να είναι χιλιάδες): η λίστα φτιάχνεται στο παρασκήνιο
                     val all by produceState<List<String>?>(null, pack) { value = withContext(Dispatchers.Default) { pack.drawableNames } }
@@ -575,7 +594,7 @@ fun IconPicker(app: AppInfo, prefs: Prefs, repo: AppRepository, onDone: () -> Un
                                 value = withContext(Dispatchers.Default) { runCatching { pack.drawableByName(n)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
                             }
                             Box(Modifier.padding(4.dp).size(48.dp).clip(RoundedCornerShape(10.dp)).clickable {
-                                prefs.iconOverrides = prefs.iconOverrides + (app.key to n); repo.load(); onDone()
+                                prefs.iconOverrides = prefs.iconOverrides + (app.key to "$sel|$n"); repo.load(); onDone()
                             }, contentAlignment = Alignment.Center) {
                                 bmp?.let { androidx.compose.foundation.Image(it, n, Modifier.fillMaxSize()) }
                             }

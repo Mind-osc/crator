@@ -261,11 +261,23 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         }
     }
 
+    /** icon packs που χρησιμοποιούνται μόνο για μεμονωμένα εικονίδια ("pack|εικονίδιο") */
+    private val otherPacks = HashMap<String, IconPack?>()
+    fun packFor(pkg: String): IconPack? = synchronized(otherPacks) {
+        if (pkg == pack?.pkgName) return pack
+        otherPacks.getOrPut(pkg) { IconPack.load(context, pkg) }
+    }
+
     private fun buildIcon(ai: LauncherActivityInfo, key: String): IconData {
+        val over = prefs.iconOverrides[key]
+        // εικονίδιο από οποιοδήποτε pack, ανεξάρτητα από το γενικό
+        if (over != null && '|' in over) {
+            val pk = over.substringBefore('|'); val name = over.substringAfter('|')
+            packFor(pk)?.drawableByName(name)?.let { return IconData(it.toBitmap(S, S).asImageBitmap(), null, null) }
+        }
         val p = pack
         if (p != null) {
-            val over = prefs.iconOverrides[key]
-            val d = (over?.let { p.drawableByName(it) }) ?: p.drawableFor(ai.componentName)
+            val d = (over?.takeIf { '|' !in it }?.let { p.drawableByName(it) }) ?: p.drawableFor(ai.componentName)
             if (d != null) return IconData(d.toBitmap(S, S).asImageBitmap(), null, null)
         }
         val d = ai.getIcon(0)
@@ -337,6 +349,7 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
 }
 
 class IconPack(private val res: Resources, private val pkg: String, private val map: Map<String, String>) {
+    val pkgName: String get() = pkg
     fun drawableFor(cn: ComponentName): Drawable? = map[cn.flattenToString()]?.let { drawableByName(it) }
 
     fun drawableByName(name: String): Drawable? {
@@ -367,18 +380,56 @@ class IconPack(private val res: Resources, private val pkg: String, private val 
             "com.gau.go.launcherex.theme", "com.anddoes.launcher.THEME", "com.fede.launcher.THEME_ICONPACK"
         )
 
-        fun list(ctx: Context): List<Pair<String, String>> {
+        private val CATEGORIES = listOf(
+            "com.anddoes.launcher.THEME", "com.fede.launcher.THEME_ICONPACK", "com.teslacoilsw.launcher.THEME",
+            "com.novalauncher.category.CUSTOM_ICON_PICKER"
+        )
+        private val MORE_ACTIONS = listOf(
+            "com.dlto.atom.launcher.THEME", "com.gridappsinc.launcher.theme.apk_action", "com.lge.launcher2.THEME",
+            "com.sec.android.app.twlauncher.THEME", "com.zeroteam.zerolauncher.THEME", "ch.deletescape.lawnchair.ICONPACK",
+            "app.lawnchair.icons.THEMED_ICON", "com.mobint.hololauncher.THEME", "com.tsf.shell.themes",
+            "com.vivid.launcher.theme", "com.kk.launcher.THEMES", "home.solo.launcher.free.THEMES",
+            "com.android.launcher.theme", "com.motorola.launcher.ICONPACK", "net.oneplus.launcher.icons.ACTION_PICK_ICON",
+            "com.novalauncher.THEME_PICKER"
+        )
+        @Volatile private var cached: List<Pair<String, String>>? = null
+
+        /**
+         * Όλα τα icon packs. Πολλά packs δηλώνουν μόνο κατηγορία ή δική τους ενέργεια, οπότε εκτός από τις γνωστές
+         * ενέργειες/κατηγορίες ψάχνουμε σε ΚΑΘΕ εγκατεστημένη εφαρμογή για appfilter (xml ή assets) — αυτό είναι
+         * που κάνει ένα APK icon pack, από όποιο κατάστημα κι αν ήρθε. Βαρύ: καλείται στο παρασκήνιο.
+         */
+        fun list(ctx: Context, refresh: Boolean = false): List<Pair<String, String>> {
+            if (!refresh) cached?.let { return it }
             val pm = ctx.packageManager
             val out = LinkedHashMap<String, String>()
-            ACTIONS.forEach { a ->
+            (ACTIONS + MORE_ACTIONS).forEach { a ->
                 runCatching {
                     pm.queryIntentActivities(Intent(a), 0).forEach { ri ->
-                        val p = ri.activityInfo.packageName
-                        out[p] = ri.loadLabel(pm).toString()
+                        out[ri.activityInfo.packageName] = ri.loadLabel(pm).toString()
                     }
                 }
             }
-            return out.map { it.key to it.value }.sortedBy { it.second.lowercase() }
+            CATEGORIES.forEach { c ->
+                runCatching {
+                    pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(c), 0).forEach { ri ->
+                        out[ri.activityInfo.packageName] = ri.loadLabel(pm).toString()
+                    }
+                }
+            }
+            runCatching {
+                pm.getInstalledApplications(0).forEach { ai ->
+                    val pkg = ai.packageName
+                    if (pkg in out || pkg == ctx.packageName) return@forEach
+                    val has = runCatching {
+                        val res = pm.getResourcesForApplication(ai)
+                        res.getIdentifier("appfilter", "xml", pkg) != 0 ||
+                            (res.assets.list("")?.contains("appfilter.xml") == true)
+                    }.getOrDefault(false)
+                    if (has) out[pkg] = pm.getApplicationLabel(ai).toString()
+                }
+            }
+            return out.map { it.key to it.value }.sortedBy { it.second.lowercase() }.also { cached = it }
         }
 
         fun load(ctx: Context, pkg: String): IconPack? = runCatching {
