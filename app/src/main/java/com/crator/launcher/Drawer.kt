@@ -71,6 +71,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -227,6 +228,8 @@ fun AppDrawer(
             .padding(bottom = 10.dp)
             .fillMaxWidth(prefs.drawerWidth / 100f)
             .fillMaxHeight(prefs.drawerHeight / 100f)
+            // πού είναι η κορυφή του πάνελ όταν είναι πλήρως ανοιχτό: εκεί «πιάνει» το δάχτυλο
+            .onGloballyPositioned { if (kotlin.math.abs(DrawerGeom.shift) < 0.5f && pull.value == 0f) DrawerGeom.top = it.positionInWindow().y }
             .graphicsLayer {
                 translationY = pull.value
                 alpha = 1f - (pull.value / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.6f
@@ -386,6 +389,14 @@ fun AppDrawer(
 
 
 /** Ανοιχτός φάκελος μέσα στο συρτάρι: απαλά πιο ανοιχτό τετράγωνο που ξεδιπλώνεται κάτω από τη σειρά του */
+/** Γεωμετρία του συρταριού για το άνοιγμα με το δάχτυλο */
+object DrawerGeom {
+    /** κορυφή του πάνελ (px παραθύρου) σε πλήρες άνοιγμα· -1 = άγνωστη ακόμα */
+    var top = -1f
+    /** τρέχουσα μετατόπιση του συρταριού από την αρχική (graphicsLayer) */
+    var shift = 0f
+}
+
 @Composable
 private fun InlineFolder(
     f: Folder,

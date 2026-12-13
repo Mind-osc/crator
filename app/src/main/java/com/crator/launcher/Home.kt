@@ -274,6 +274,10 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
     var drawerReleasing by remember { mutableStateOf(false) }
     // απόσταση που διανύει το δάχτυλο για 0→1: το συρτάρι κινείται ακριβώς όσο το δάχτυλο (1:1)
     fun travel() = (rootSize.height * 0.22f).coerceAtLeast(1f)
+    // άνοιγμα με το δάχτυλο: η κορυφή του συρταριού ξεκινάει ακριβώς εκεί που ακούμπησες και το ακολουθεί
+    // (διαδρομή = από το σημείο αφής μέχρι την κορυφή του ανοιχτού συρταριού)
+    var drawerTravel by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    fun tr() = if (drawerTravel > 1f) drawerTravel else travel()
     fun drawerTrack(raw: Float) {
         // λάστιχο: πέρα από το πλήρες άνοιγμα κινείται μόνο το 1/5 της απόστασης
         val p = if (raw > 1f) 1f + (raw - 1f) * 0.2f else raw
@@ -289,7 +293,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         drawerReleasing = true
         overlay = if (open) Overlay.Drawer else if (overlay == Overlay.Drawer) Overlay.None else overlay
         scope.launch {
-            try { drawerP.animateTo(if (open) 1f else 0f, Motion.fling(Motion.overlay), initialVelocity = -velPxY / travel()) }
+            try { drawerP.animateTo(if (open) 1f else 0f, Motion.fling(Motion.overlay), initialVelocity = -velPxY / tr()) }
             finally { drawerReleasing = false }
         }
     }
@@ -598,10 +602,12 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                 .pointerInput(Unit) {
                     var total = 0f
                     var base = 0f
+                    var startY = 0f
+                    var startSet = false
                     val vt = androidx.compose.ui.input.pointer.util.VelocityTracker()
                     detectVerticalDragGestures(
                         onDragStart = {
-                            total = 0f; vt.resetTracking()
+                            total = 0f; vt.resetTracking(); startSet = false
                             // «πιάνει» το συρτάρι ακόμα κι αν είναι στη μέση της κίνησης
                             base = drawerP.value.coerceIn(0f, 1f)
                             if (base > 0.01f) scope.launch { drawerP.stop() }
@@ -619,8 +625,15 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
                         change.consume()
                         vt.addPosition(change.uptimeMillis, change.position)
                         // swipe πάνω: το συρτάρι είναι το δάχτυλο (1:1) όσο ακουμπάς
+                        if (!startSet) { startY = change.position.y - total; startSet = true }
                         if (prefs.swipeUp == GestureAction.Drawer && (drawerDragging || base > 0.01f || total < -12f)) {
-                            drawerTrack(base - total / travel())
+                            if (!drawerDragging && base <= 0.01f) {
+                                // από κλειστό: κορυφή συρταριού = σημείο αφής (αν το ξέρουμε και είναι κάτω από την κορυφή)
+                                val top = DrawerGeom.top
+                                val d = startY - top
+                                drawerTravel = if (top >= 0f && d > 48.dp.toPx()) d else 0f
+                            }
+                            drawerTrack(base - total / tr())
                         }
                     }
                 }
@@ -751,8 +764,10 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         if (overlay == Overlay.Drawer || drawerDragging || drawerShown) Box(
             Modifier.fillMaxSize().graphicsLayer {
                 val p = drawerP.value
-                alpha = (p * 1.6f).coerceIn(0f, 1f)
-                translationY = (1f - p) * travel()
+                // με το δάχτυλο φαίνεται σχεδόν αμέσως (η κορυφή είναι κάτω από το δάχτυλο)
+                alpha = (p * (if (drawerTravel > 1f) 8f else 1.6f)).coerceIn(0f, 1f)
+                translationY = (1f - p) * tr()
+                DrawerGeom.shift = translationY
             }
         ) {
             AppDrawer(
