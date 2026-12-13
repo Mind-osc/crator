@@ -631,31 +631,17 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     val la = Math.toRadians(look.light[0].toDouble())
                     sh.setFloatUniform("light", look.light[1], look.light[2], look.light[3], look.light[4])
                     sh.setFloatUniform("lightDir", kotlin.math.cos(la).toFloat(), kotlin.math.sin(la).toFloat())
-                    // σχήμα που δεν είναι στρογγυλεμένο ορθογώνιο (squircle φακέλου): το χείλος του shader δεν θα ταίριαζε
-                    // στις γωνίες → το σβήνουμε εδώ και το ζωγραφίζουμε πάνω στο πραγματικό περίγραμμα πιο κάτω
-                    val generic = outline is Outline.Generic
-                    sh.setFloatUniform("rimW", look.rim[0], if (generic) 0f else look.rim[2])
+                    // περίγραμμα: όχι το λευκό χείλος του Charles — η αχνή ακμή 1px του Crator (πιο κάτω), όπως στο κλασικό
+                    sh.setFloatUniform("rimW", look.rim[0], 0f)
                     sh.setFloatUniform("rimSoft", look.rim[1])
                     sh.setFloatUniform("rimSide", look.rim[3], look.rim[4])
                     val fa = Math.toRadians(look.rim[6].toDouble())
                     sh.setFloatUniform("rim2", look.rim[5], 0f, kotlin.math.cos(fa).toFloat(), kotlin.math.sin(fa).toFloat())
-                    val lipOn = if (generic) 0f else 1f
+                    val lipOn = 0f
                     sh.setFloatUniform("lipA", look.lips[0], look.lips[1], look.lips[2], look.lips[3] * lipOn)
                     sh.setFloatUniform("lipB", look.lips[4], look.lips[5], look.lips[6], look.lips[7] * lipOn)
                     sh.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)
                     drawOutline(outline, ShaderBrush(sh))
-                    if (generic && look.rim[2] > 0f) {
-                        // λευκό χείλος ακριβώς στο σχήμα: γραμμή στο περίγραμμα, κομμένη μέσα (πιο φωτεινή πάνω)
-                        val w = maxOf(look.rim[0] * unit, 1.2f.dp.toPx())
-                        val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
-                        clipPath(path) {
-                            drawOutline(
-                                outline,
-                                Brush.verticalGradient(listOf(Color.White.copy(alpha = look.rim[2]), Color.White.copy(alpha = look.rim[2] * 0.75f))),
-                                style = Stroke(w * 2f)
-                            )
-                        }
-                    }
                 } else if (shader != null) {
                     if (holder[0] !== bmp) {
                         holder[0] = bmp
@@ -704,8 +690,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                 }
             } else drawOutline(outline, base.copy(alpha = (a + 0.25f).coerceAtMost(0.92f)))
             // λεπτή ακμή 1px (φωτεινή πάνω, σβήνει κάτω)
-            // οι εμφανίσεις του Charles έχουν δικό τους χείλος
-            if (edge && (Glass.charles == null || cshader == null)) drawOutline(
+            if (edge) drawOutline(
                 outline,
                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))),
                 style = Stroke(1.dp.toPx())

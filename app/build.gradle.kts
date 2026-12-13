@@ -15,8 +15,8 @@ android {
         applicationId = "com.crator.launcher"
         minSdk = 31
         targetSdk = 35
-        versionCode = 99
-        versionName = "2.3.10"
+        versionCode = 100
+        versionName = "2.3.11"
     }
 
     signingConfigs {
