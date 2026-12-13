@@ -197,7 +197,7 @@ fun CratorRoot(activity: MainActivity, prefs: Prefs, repo: AppRepository) {
         snapshotFlow { pager.isScrollInProgress || pager.currentPageOffsetFraction != 0f || pager.currentPage < dashOffset }
             .collectLatest { busy ->
                 if (busy) Glass.iconsLive = false
-                else { delay(300); Glass.iconsLive = true } // πρώτα ξαναφτιάχνεται το φόντο με τις νέες θέσεις
+                else { Glass.flushIcons(); delay(300); Glass.iconsLive = true } // πρώτα ξαναφτιάχνεται το φόντο με τις νέες θέσεις
             }
     }
     // το dock στο πλάι/πάνω «σπρώχνει» τα εικονίδια της αρχικής (ομαλά), για να μην κρύβεται τίποτα

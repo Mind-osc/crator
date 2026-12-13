@@ -19,11 +19,16 @@ class Ratchet(context: Context) {
     private val vib: Vibrator? = if (Build.VERSION.SDK_INT >= 31)
         app.getSystemService(VibratorManager::class.java)?.defaultVibrator
     else @Suppress("DEPRECATION") app.getSystemService(Vibrator::class.java)
-    private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
+    // ο ήχος φορτώνεται ΜΟΝΟ την πρώτη φορά που χρειάζεται (αν είναι κλειστός, ποτέ)
+    private var pool: SoundPool? = null
+    private var sounds: List<Int> = emptyList()
+    private fun soundPool(): SoundPool = pool ?: SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    ).build()
-    private val sounds = listOf(R.raw.tick1, R.raw.tick2, R.raw.tick3).map { pool.load(app, it, 1) }
+    ).build().also { p ->
+        pool = p
+        sounds = listOf(R.raw.tick1, R.raw.tick2, R.raw.tick3).map { p.load(app, it, 1) }
+    }
     private var n = 0
     private var lastAt = 0L
 
@@ -41,10 +46,11 @@ class Ratchet(context: Context) {
         lastAt = now
         if (haptic) effect?.let { e -> runCatching { vib?.vibrate(e) } }
         if (sound && audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+            val p = soundPool()
             val id = sounds[n++ % sounds.size]
-            pool.play(id, 0.55f, 0.55f, 1, 0, 0.96f + (n % 3) * 0.03f)
+            p.play(id, 0.55f, 0.55f, 1, 0, 0.96f + (n % 3) * 0.03f)
         }
     }
 
-    fun release() = runCatching { pool.release() }
+    fun release() = runCatching { pool?.release(); pool = null }
 }

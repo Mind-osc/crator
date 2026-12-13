@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         repo.load()
+        LiveScope.init(this)
         Motion.bind(prefs, Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))
 
         setContent {

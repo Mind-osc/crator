@@ -90,14 +90,32 @@ object Glass {
     private var job: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    /** Ξαναδιαβάζει την ταπετσαρία (στην αλλαγή της ή όταν δοθεί πρόσβαση) */
-    fun reload(ctx: Context) {
+    /** id ταπετσαρίας + μέγεθος οθόνης της τελευταίας ανάγνωσης: αν δεν άλλαξαν, δεν ξαναδιαβάζουμε */
+    private var loadedKey: String? = null
+
+    private fun wallpaperKey(ctx: Context): String? = runCatching {
+        val wm = WallpaperManager.getInstance(ctx)
+        val b = ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
+        "${wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)}|${b.width()}x${b.height()}"
+    }.getOrNull()
+
+    /**
+     * Ξαναδιαβάζει την ταπετσαρία — μόνο αν άλλαξε (ή άλλαξε η οθόνη / δεν είχαμε πρόσβαση).
+     * Η πλήρης ανάγνωση είναι βαριά (~15–30MB), οπότε ΔΕΝ γίνεται σε κάθε επιστροφή στην αρχική.
+     */
+    fun reload(ctx: Context, force: Boolean = false) {
         if (!enabled) return
         val app = ctx.applicationContext
+        val key = wallpaperKey(app)
+        if (!force && key != null && key == loadedKey && source != null && realWallpaper) {
+            if (backdrop == null) rebuild()
+            return
+        }
         job?.cancel()
         job = scope.launch {
             val src = withContext(Dispatchers.Default) { runCatching { loadSource(app) }.getOrNull() }
             source = src
+            loadedKey = if (src != null) key else null
             rebuildNow()
         }
     }
@@ -121,8 +139,19 @@ object Glass {
         scheduleIcons()
     }
     fun removeIcon(key: Any) { if (icons.remove(key) != null) scheduleIcons() }
+    /** αλλαγές όσο κυλάει η σελίδα: μόνο σημειώνονται, το φόντο ξαναφτιάχνεται μία φορά όταν ηρεμήσει */
+    private var iconsDirty = false
+    /** Καλείται όταν σταματήσει η κίνηση της σελίδας: αν άλλαξαν θέσεις, ένα rebuild */
+    fun flushIcons() {
+        if (!iconsDirty || !enabled) return
+        iconsDirty = false
+        iconJob?.cancel()
+        iconJob = scope.launch { rebuildNow() }
+    }
     private fun scheduleIcons() {
         if (!enabled) return
+        // κατά το scroll: καμία coroutine ανά καρέ ανά εικονίδιο — μόνο σημαία
+        if (!iconsLive) { iconsDirty = true; return }
         iconJob?.cancel()
         // περιμένουμε να ηρεμήσει (κύλιση σελίδας, σύρσιμο) και ξαναφτιάχνουμε μία φορά
         iconJob = scope.launch { delay(220); rebuildNow() }

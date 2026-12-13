@@ -159,7 +159,9 @@ object Wiz {
         suspend fun query(ips: List<String>) = coroutineScope { ips.map { async { status(ctx, it) } }.awaitAll().filterNotNull() }
         val saved = saved(ctx)
         val res = if (saved.isEmpty()) emptyList() else query(saved)
-        if (res.isNotEmpty() && res.size == saved.size) res
+        // αν απαντά έστω μία, συνεχίζουμε με όσες απαντούν (πριν: μία σβηστή από τον διακόπτη = νέα αναζήτηση +2″ σε ΚΑΘΕ πάτημα).
+        // Νέες λάμπες: παρατεταμένο πάτημα στο widget → αναζήτηση.
+        if (res.isNotEmpty()) res
         else {
             val fresh = discover(ctx)
             if (fresh.isEmpty()) res else query(fresh)

@@ -388,7 +388,7 @@ private fun EffectsSection(p: Prefs) {
     SliderPref("Σύρσιμο & παραμερισμός", p.speedDrag, 40..250, "%") { p.speedDrag = it }
     SliderPref("Πάτημα & εμφάνιση εικονιδίων", p.speedIcon, 40..250, "%") { p.speedIcon = it }
     Group("Άνοιγμα εφαρμογών")
-    SwitchPref("Εκκίνηση με το άγγιγμα", p.instantLaunch, "Η εφαρμογή ανοίγει μόλις ακουμπήσεις, χωρίς να περιμένει να σηκώσεις το δάχτυλο") { p.instantLaunch = it }
+    SwitchPref("Εκκίνηση με το άγγιγμα", p.instantLaunch, "Η εφαρμογή ανοίγει μόλις ακουμπήσεις (αν δεν κουνήσεις το δάχτυλο). Όσο είναι ανοιχτό, το παρατεταμένο πάτημα στα εικονίδια (μενού/μετακίνηση) δεν γίνεται") { p.instantLaunch = it }
     Group("Γενικά")
     SliderPref("Ένταση blur", p.blurStrength, 0..40) { p.blurStrength = it }
     ChoicePref("Εφέ πατήματος εικονιδίων", PressEffect.entries, p.pressEffect, { it.label }) { p.pressEffect = it }

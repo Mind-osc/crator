@@ -165,14 +165,14 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         }
     }
 
-    private fun cacheSig() = "v1|$S|${prefs.iconPack}|${prefs.iconShape == IconShape.Original}|${prefs.themedIcons}"
+    private fun cacheSig() = "v2|$S|${prefs.iconPack}|${prefs.iconShape == IconShape.Original}|${prefs.themedIcons}"
     private val cacheDir get() = java.io.File(context.cacheDir, "icons")
 
     private fun readCache(): List<AppInfo> {
         val idx = java.io.File(cacheDir, "index.tsv")
         if (!idx.exists()) return emptyList()
         val lines = idx.readLines()
-        if (lines.firstOrNull() != cacheSig()) return emptyList()
+        if (lines.firstOrNull()?.substringBeforeLast('|') != cacheSig()) return emptyList()
         val user = Process.myUserHandle()
         val labels = prefs.labels
         return lines.drop(1).mapIndexedNotNull { i, line ->
@@ -186,19 +186,40 @@ class AppRepository(private val context: Context, private val prefs: Prefs) {
         }
     }
 
+    /** Πότε ενημερώθηκε ένα πακέτο: αλλάζει → μπορεί να άλλαξε και το εικονίδιο */
+    private fun stamp(pkg: String): Long = runCatching {
+        context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime
+    }.getOrDefault(0L)
+
+    /**
+     * Γράφει το cache ΜΟΝΟ αν άλλαξε κάτι (λίστα, ονόματα, ενημερώσεις εφαρμογών, icon pack, ρυθμίσεις).
+     * Πριν: σε κάθε εκκίνηση ξαναγράφονταν όλα τα PNG (εκατοντάδες ms CPU + εγγραφές στη μνήμη).
+     * Γράφεται σε προσωρινό φάκελο και μετά μετονομάζεται: αν κοπεί στη μέση, το παλιό cache μένει σωστό.
+     */
     private fun writeCache(list: List<AppInfo>) {
-        val dir = cacheDir
-        dir.mkdirs()
-        dir.listFiles()?.forEach { it.delete() }
-        val sb = StringBuilder(cacheSig()).append('\n')
-        list.forEachIndexed { i, a ->
-            java.io.File(dir, "$i.png").outputStream().use { a.icon.raw.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-            a.icon.mono?.let { m -> java.io.File(dir, "${i}m.png").outputStream().use { m.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        val stamps = HashMap<String, Long>()
+        val sb = StringBuilder(cacheSig()).append('|').append(prefs.iconPack.takeIf { it.isNotBlank() }?.let { stamp(it) } ?: 0L).append('\n')
+        list.forEach { a ->
             val flags = (if (a.icon.full != null) "f" else "") + (if (a.icon.mono != null) "m" else "") + "-"
+            val st = stamps.getOrPut(a.component.packageName) { stamp(a.component.packageName) }
             sb.append(a.key).append('\t').append(a.label.replace('\t', ' ')).append('\t')
-                .append(a.originalLabel.replace('\t', ' ')).append('\t').append(flags).append('\n')
+                .append(a.originalLabel.replace('\t', ' ')).append('\t').append(flags).append('\t')
+                .append(st).append(':').append(prefs.iconOverrides[a.key].orEmpty().replace('\t', ' ')).append('\n')
         }
-        java.io.File(dir, "index.tsv").writeText(sb.toString())
+        val index = sb.toString()
+        val dir = cacheDir
+        val oldIdx = java.io.File(dir, "index.tsv")
+        if (oldIdx.exists() && runCatching { oldIdx.readText() }.getOrNull() == index) return // τίποτα καινούριο
+
+        val tmp = java.io.File(context.cacheDir, "icons.tmp")
+        tmp.deleteRecursively(); tmp.mkdirs()
+        list.forEachIndexed { i, a ->
+            java.io.File(tmp, "$i.png").outputStream().use { a.icon.raw.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            a.icon.mono?.let { m -> java.io.File(tmp, "${i}m.png").outputStream().use { m.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        }
+        java.io.File(tmp, "index.tsv").writeText(index) // τελευταίο: χωρίς index το cache δεν διαβάζεται
+        dir.deleteRecursively()
+        if (!tmp.renameTo(dir)) tmp.deleteRecursively()
     }
 
     private fun query(): List<AppInfo> {

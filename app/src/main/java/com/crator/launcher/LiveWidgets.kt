@@ -240,8 +240,11 @@ fun MediaCard(mod: Modifier, enabled: Boolean, onAccess: (Access) -> Unit) {
             }
             return@FeedCard
         }
-        val pos by produceState(np.positionNow(), np) {
-            while (np.playing) { value = np.positionNow(); delay(1000) }
+        val res = rememberResumed()
+        // μόνο όσο φαίνεται ο launcher: στο παρασκήνιο (π.χ. οθόνη κλειστή με μουσική) δεν «ξυπνάει» κάθε 1″
+        val pos by produceState(np.positionNow(), np, res) {
+            value = np.positionNow()
+            while (res && np.playing) { value = np.positionNow(); delay(1000) }
             value = np.positionNow()
         }
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -357,7 +360,7 @@ fun SunCard(city: String, mod: Modifier, enabled: Boolean, onAccess: (Access) ->
     val ctx = LocalContext.current
     val feed by WeatherFeed.get(ctx, city).collectAsStateWithLifecycle(Feed.Loading)
     FeedCard(feed, "Ήλιος", LivePal.sun[0], mod, enabled, onAccess, onRetry = { onAccess(Access.City) }) { w ->
-        val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
+        val now by rememberNow(60_000L)
         val up = now in w.sunrise..w.sunset
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (up) "Δύση" else "Ανατολή", color = LivePal.sun[0], fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -512,7 +515,7 @@ private fun whenText(e: CalEvent): String {
 fun AlarmCard(mod: Modifier, enabled: Boolean) {
     val ctx = LocalContext.current
     val next by AlarmFeed.get(ctx).collectAsStateWithLifecycle(null)
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
+    val now by rememberNow(30_000L)
     LiveCard(mod.clickable(enabled = enabled) { Actions.start(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Alarm, null, tint = LivePal.alarm[0], modifier = Modifier.size(18.dp))
@@ -535,7 +538,7 @@ fun AlarmCard(mod: Modifier, enabled: Boolean) {
 
 @Composable
 fun DateCard(mod: Modifier) {
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
+    val now by rememberNow(60_000L)
     val el = Locale("el")
     LiveCard(mod) {
         Text(SimpleDateFormat("EEEE", el).format(Date(now)).replaceFirstChar { it.uppercase() }, color = LivePal.date[0], fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -551,7 +554,7 @@ fun DateCard(mod: Modifier) {
 @Composable
 fun MonthCard(mod: Modifier, compact: Boolean = false) {
     if (compact) { MonthCompact(mod); return }
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
+    val now by rememberNow(60_000L)
     val el = Locale("el")
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val today = cal.get(Calendar.DAY_OF_MONTH)
@@ -595,7 +598,7 @@ fun MonthCard(mod: Modifier, compact: Boolean = false) {
 /** Πρόοδος: ημέρα / εβδομάδα / μήνας / έτος */
 @Composable
 fun ProgressCard(mod: Modifier) {
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
+    val now by rememberNow(60_000L)
     val c = Calendar.getInstance().apply { timeInMillis = now }
     val dayF = (c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)) / 1440f
     val weekF = (((c.get(Calendar.DAY_OF_WEEK) + 5) % 7) + dayF) / 7f
@@ -796,7 +799,7 @@ private fun LevelCard(label: String, level: Float, colors: List<Color>, mod: Mod
 /** Μήνας σε μισή κάρτα: μόνο το πλέγμα, με τον μήνα στην κορυφή */
 @Composable
 private fun MonthCompact(mod: Modifier) {
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(60_000); value = System.currentTimeMillis() } }
+    val now by rememberNow(60_000L)
     val cal = Calendar.getInstance().apply { timeInMillis = now }
     val today = cal.get(Calendar.DAY_OF_MONTH)
     val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -866,3 +869,14 @@ private fun shortRate(bps: Long): String = when {
     else -> "${bps}B"
 }
 
+
+
+/** Τρέχουσα ώρα που ανανεώνεται κάθε [periodMs] ΜΟΝΟ όσο φαίνεται ο launcher· στην επιστροφή ενημερώνεται αμέσως */
+@Composable
+fun rememberNow(periodMs: Long): androidx.compose.runtime.State<Long> {
+    val res = rememberResumed()
+    return produceState(System.currentTimeMillis(), res) {
+        value = System.currentTimeMillis()
+        while (res) { delay(periodMs - System.currentTimeMillis() % periodMs + 50); value = System.currentTimeMillis() }
+    }
+}

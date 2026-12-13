@@ -15,8 +15,8 @@ android {
         applicationId = "com.crator.launcher"
         minSdk = 31
         targetSdk = 35
-        versionCode = 95
-        versionName = "2.3.6"
+        versionCode = 96
+        versionName = "2.3.7"
     }
 
     signingConfigs {
@@ -29,7 +29,10 @@ android {
     }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // R8: βελτιστοποίηση κώδικα (το Compose τρέχει αισθητά πιο ομαλά) + μικρότερο APK
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
@@ -59,4 +62,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // εγκαθιστά τα baseline profiles του Compose: γρήγορη πρώτη εκκίνηση, χωρίς «κόλλημα» στις πρώτες κινήσεις
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

@@ -207,6 +207,8 @@ class SysStats(private val activity: Activity) {
     private var lastT = 0L
     private var lastCpu: LongArray? = null
     private val maxFreq = HashMap<Int, Long>()
+    /** μονάδα του CURRENT_NOW: μA παντού εκτός Samsung (mA)· «κολλάει» σε μA αν δούμε τιμή που μόνο μA εξηγεί */
+    private var microAmps = !android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
     fun resetRates() { lastRx = -1; lastTx = -1; lastCpu = null }
 
@@ -320,9 +322,10 @@ class SysStats(private val activity: Activity) {
         }
         val bm = activity.getSystemService(BatteryManager::class.java)
         var cur = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        if (cur != Int.MIN_VALUE) {
-            if (abs(cur) > 20000) cur /= 1000  // μA → mA
-            batCurrent = cur
+        if (cur != Int.MIN_VALUE && cur != 0) {
+            // Το Android ορίζει μA. Η Samsung όμως δίνει mA. Πριν: «>20000 → ÷1000» έδειχνε π.χ. 15mA σαν 15000mA σε Pixel.
+            if (abs(cur) > 20000) microAmps = true // καμία μπαταρία κινητού δεν τραβά 20A: σίγουρα μA
+            batCurrent = if (microAmps) cur / 1000 else cur
         }
         push(batHist, batTemp, maxHist)
 

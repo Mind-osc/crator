@@ -2,6 +2,10 @@
 
 package com.crator.launcher
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import android.graphics.Rect
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -187,12 +191,25 @@ fun AppCell(
     // «Εκκίνηση με το άγγιγμα»: ανοίγει τη στιγμή που ακουμπάς, όχι όταν σηκώνεις το δάχτυλο
     val launchedOnPress = remember { booleanArrayOf(false) }
     val bounds = remember { arrayOfNulls<Rect>(1) }
-    androidx.compose.runtime.LaunchedEffect(pressed) {
-        if (pressed) launchedOnPress[0] = false
-        if (pressed && prefs.instantLaunch) {
-            kotlinx.coroutines.delay(55)
-            launchedOnPress[0] = true
-            onClick(bounds[0])
+    // Μετράμε από το πραγματικό άγγιγμα (όχι από το «pressed», που στις λίστες έρχεται ~100ms αργότερα).
+    // Ανοίγει μόνο αν το δάχτυλο μένει ΑΚΙΝΗΤΟ για λίγο: αν αρχίσει να κινείται (swipe σελίδας) δεν ανοίγει τίποτα.
+    val instant = Modifier.pointerInput(prefs.instantLaunch) {
+        if (!prefs.instantLaunch) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            launchedOnPress[0] = false
+            val slop = viewConfiguration.touchSlop / 2f
+            // null = πέρασαν 70ms με το δάχτυλο κάτω και ακίνητο → άνοιγμα
+            val still = withTimeoutOrNull(70L) {
+                var moved = false
+                while (!moved) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val c = ev.changes.firstOrNull { it.id == down.id }
+                    moved = c == null || !c.pressed || c.isConsumed || (c.position - down.position).getDistance() > slop
+                }
+                false
+            }
+            if (still == null) { launchedOnPress[0] = true; onClick(bounds[0]) }
         }
     }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -210,28 +227,32 @@ fun AppCell(
     val rot by animateFloatAsState(if (pressed && prefs.pressEffect == PressEffect.Tilt) -8f else 0f, label = "tilt")
     Column(
         modifier
+            .then(instant)
             .combinedClickable(
                 interactionSource = source, indication = null,
                 onClick = { if (launchedOnPress[0]) launchedOnPress[0] = false else onClick(bounds[0]) },
-                onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongClick() }
+                onLongClick = {
+                    if (launchedOnPress[0]) return@combinedClickable
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onLongClick()
+                }
             )
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.graphicsLayer { scaleX = sc; scaleY = sc; rotationZ = rot }) {
-            val behindGlass = LocalBackdropIcon.current
-            val regKey = remember { Any() }
-            if (behindGlass) androidx.compose.runtime.DisposableEffect(app.key) { onDispose { Glass.removeIcon(regKey) } }
-            AppIcon(
-                app, iconSize, prefs,
-                Modifier.onGloballyPositioned { c ->
-                    val r = c.boundsInWindow()
-                    bounds[0] = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-                    // τα εικονίδια της αρχικής φαίνονται (θολά) μέσα από το γυαλί που περνάει από πάνω τους
-                    if (behindGlass && Glass.enabled) Glass.putIcon(regKey, r, app.icon.full ?: app.icon.raw)
-                }
-            )
+        val behindGlass = LocalBackdropIcon.current
+        val regKey = remember { Any() }
+        if (behindGlass) androidx.compose.runtime.DisposableEffect(app.key) { onDispose { Glass.removeIcon(regKey) } }
+        // θέση ΠΡΙΝ το graphicsLayer: το «πάτημα» (μίκρυνση/κλίση) δεν αλλάζει τη θέση → δεν ξαναθολώνεται το φόντο σε κάθε άγγιγμα
+        Box(Modifier
+            .onGloballyPositioned { c ->
+                val r = c.boundsInWindow()
+                bounds[0] = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                // τα εικονίδια της αρχικής φαίνονται (θολά) μέσα από το γυαλί που περνάει από πάνω τους
+                if (behindGlass && Glass.enabled) Glass.putIcon(regKey, r, app.icon.full ?: app.icon.raw)
+            }
+            .graphicsLayer { scaleX = sc; scaleY = sc; rotationZ = rot }) {
+            AppIcon(app, iconSize, prefs, Modifier)
             BadgeView(
                 Badges.of(app.component.packageName, prefs), prefs, iconSize,
                 Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)

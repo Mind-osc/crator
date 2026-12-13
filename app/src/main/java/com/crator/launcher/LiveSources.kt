@@ -84,7 +84,26 @@ object LiveScope {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     /** Αυξάνεται όταν επιστρέφεις στην εφαρμογή ή δίνεις άδεια: οι πηγές ξαναελέγχουν τις άδειες */
     val accessTick = MutableStateFlow(0)
-    fun recheckAccess() { accessTick.value++ }
+    private var lastAccess: String? = null
+
+    /** Ποιες άδειες έχουμε τώρα (ημερολόγιο, δραστηριότητα, πρόσβαση χρήσης, ειδοποιήσεις) */
+    private fun accessSig(ctx: Context): String =
+        "${ctx.has(Manifest.permission.READ_CALENDAR)}|${ctx.has(Manifest.permission.ACTIVITY_RECOGNITION)}|" +
+            "${runCatching { UsageFeed.granted(ctx) }.getOrDefault(false)}|${runCatching { Badges.hasAccess(ctx) }.getOrDefault(false)}"
+
+    /**
+     * Οι πηγές ξαναξεκινούν ΜΟΝΟ αν άλλαξε κάποια άδεια.
+     * Πριν: κάθε είσοδος στο ταμπλό τις ξεκινούσε όλες από την αρχή (μουσική, ημερολόγιο, βήματα, χρόνος οθόνης).
+     */
+    /** Καταγράφει τις άδειες στην εκκίνηση, ώστε η πρώτη αλλαγή (π.χ. άδεια από κάρτα) να φαίνεται */
+    fun init(ctx: Context) { if (lastAccess == null) lastAccess = accessSig(ctx.applicationContext) }
+
+    fun recheckAccess(ctx: Context) {
+        val sig = accessSig(ctx.applicationContext)
+        val prev = lastAccess
+        lastAccess = sig
+        if (prev != null && prev != sig) accessTick.value++
+    }
 }
 
 /** Ένα SharedFlow ανά κλειδί (π.χ. πόλη)· αλλάζει το κλειδί → νέα ροή, η παλιά σβήνει μόνη της */
@@ -289,11 +308,21 @@ object WeatherFeed {
     }
 
     private suspend fun fetch(ctx: Context, city: String): Weather {
-        val q = URLEncoder.encode(city, "UTF-8")
-        val geo = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=1&language=el&format=json"))
-        val hit = geo.optJSONArray("results")?.optJSONObject(0) ?: throw UnknownCity()
-        val lat = hit.getDouble("latitude"); val lon = hit.getDouble("longitude")
-        val place = hit.optString("name", city)
+        // συντεταγμένες: μία φορά ανά πόλη (πριν: γεωκωδικοποίηση σε κάθε ανανέωση = 1 αίτημα παραπάνω)
+        val gp = ctx.getSharedPreferences("crator_geo", Context.MODE_PRIVATE)
+        val gk = city.lowercase()
+        val saved = gp.getString(gk, null)?.split('\t')?.takeIf { it.size == 3 }
+        val lat: Double; val lon: Double; val place: String
+        if (saved != null && saved[0].toDoubleOrNull() != null && saved[1].toDoubleOrNull() != null) {
+            lat = saved[0].toDouble(); lon = saved[1].toDouble(); place = saved[2]
+        } else {
+            val q = URLEncoder.encode(city, "UTF-8")
+            val geo = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=1&language=el&format=json"))
+            val hit = geo.optJSONArray("results")?.optJSONObject(0) ?: throw UnknownCity()
+            lat = hit.getDouble("latitude"); lon = hit.getDouble("longitude")
+            place = hit.optString("name", city)
+            gp.edit().clear().putString(gk, "$lat\t$lon\t${place.replace('\t', ' ')}").apply()
+        }
         val forecast = get(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m" +
@@ -459,25 +488,32 @@ object StepsFeed {
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         if (sensor == null) { send(Feed.Failed("Χωρίς μετρητή βημάτων")); awaitClose { }; return@callbackFlow }
         val sp = ctx.getSharedPreferences("crator_steps", Context.MODE_PRIVATE)
+        // στη μνήμη· στον δίσκο μόνο όταν αλλάζει η βάση/μέρα, κάθε ~2′ και στο κλείσιμο (όχι σε κάθε βήμα)
+        var base = sp.getLong("base", -1L)
+        var baseDay = sp.getInt("day", -1)
+        var last = sp.getLong("last", -1L)
+        var savedAt = 0L
+        fun persist() { sp.edit().putLong("base", base).putInt("day", baseDay).putLong("last", last).apply() }
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
                 val total = e.values[0].toLong()
                 val day = today()
-                var base = sp.getLong("base", -1L)
-                val baseDay = sp.getInt("day", -1)
-                val last = sp.getLong("last", -1L)
+                var changed = false
                 when {
-                    base < 0 -> base = total
-                    baseDay != day -> base = if (last in 0..total) last else 0L
-                    total < base -> base = 0L // επανεκκίνηση
+                    base < 0 -> { base = total; changed = true }
+                    baseDay != day -> { base = if (last in 0..total) last else 0L; changed = true }
+                    total < base -> { base = 0L; changed = true } // επανεκκίνηση
                 }
-                sp.edit().putLong("base", base).putInt("day", day).putLong("last", total).apply()
+                if (baseDay != day) { baseDay = day; changed = true }
+                last = total
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (changed || now - savedAt > 120_000L) { savedAt = now; persist() }
                 trySend(Feed.Ready((total - base).toInt().coerceAtLeast(0)))
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
         sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        awaitClose { sm.unregisterListener(l) }
+        awaitClose { sm.unregisterListener(l); if (last >= 0) persist() }
     }
 }
 

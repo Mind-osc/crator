@@ -189,9 +189,9 @@ fun Dashboard(
     var noteDialog by remember { mutableStateOf(false) }
     val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { LiveScope.recheckAccess() }
+    ) { LiveScope.recheckAccess(ctx) }
     // επιστροφή από τις ρυθμίσεις (π.χ. «Πρόσβαση χρήσης») → οι πηγές ξαναελέγχουν
-    LaunchedEffect(active) { if (active) LiveScope.recheckAccess() }
+    LaunchedEffect(active) { if (active) LiveScope.recheckAccess(ctx) }
     val onAccess: (Access) -> Unit = { a ->
         when (a) {
             Access.City -> cityDialog = true
