@@ -563,7 +563,9 @@ fun MonthCard(mod: Modifier, compact: Boolean = false) {
     val lead = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Δευτέρα πρώτη
     val rows = (lead + days + 6) / 7
     LiveCard(mod) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        // πιο «μαζεμένο»: ίδιο επιπλέον κενό αριστερά και δεξιά (9% του πλάτους), ώστε να μένει ισομετρικό
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().padding(horizontal = maxWidth * 0.09f), verticalAlignment = Alignment.CenterVertically) {
             // αριστερά: μήνας και σημερινή ημέρα
             Column(Modifier.width(74.dp)) {
                 Text(SimpleDateFormat("LLLL", el).format(Date(now)).replaceFirstChar { it.uppercase() }, color = LivePal.date[0], fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -591,6 +593,7 @@ fun MonthCard(mod: Modifier, compact: Boolean = false) {
                     }
                 }
             }
+        }
         }
     }
 }
