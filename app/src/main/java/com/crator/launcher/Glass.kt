@@ -85,6 +85,15 @@ object Glass {
         private set
     /** αυξάνεται σε κάθε καρέ κίνησης σελίδας → οι γυάλινες επιφάνειες ξαναδιαβάζουν τη θέση τους */
     var motion by mutableIntStateOf(0)
+    /** Εμφάνιση: "classic" (το γυαλί του Crator) ή μία από τις 4 του Charles: prism, dome, crystal, frost */
+    var look by mutableStateOf("classic")
+    val charles: CharlesLook? get() = CHARLES_LOOKS[look]
+    /** καθαρό (χωρίς θόλωμα) φόντο: το χρειάζεται το χείλος του dome */
+    var sharp by mutableStateOf<ImageBitmap?>(null)
+        private set
+    var sharpIcons by mutableStateOf<ImageBitmap?>(null)
+        private set
+    private var density = 3f
 
     private var source: Bitmap? = null // ταπετσαρία σε μικρό μέγεθος, με κορεσμό, χωρίς θόλωμα
     private var job: Job? = null
@@ -96,7 +105,7 @@ object Glass {
     private fun wallpaperKey(ctx: Context): String? = runCatching {
         val wm = WallpaperManager.getInstance(ctx)
         val b = ctx.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
-        "${wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)}|${b.width()}x${b.height()}"
+        "${wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)}|${b.width()}x${b.height()}|${charles != null}"
     }.getOrNull()
 
     /**
@@ -177,19 +186,27 @@ object Glass {
 
     private suspend fun rebuildNow() {
         val src = source ?: return
-        val r = (frost * 14f).roundToInt()
+        val look = charles
+        // Charles: θόλωμα 0..30dp (σ) πάνω στην οθόνη· κλασικό: όπως πριν
+        val r = if (look != null) (frost * 30f * density * scale).roundToInt() else (frost * 14f).roundToInt()
         val list = icons.values.toList()
         // δύο φόντα: μόνο ταπετσαρία (ταμπλό, άλλες σελίδες) και ταπετσαρία + εικονίδια (dock, ίδια σελίδα)
         val (plain, withIcons) = withContext(Dispatchers.Default) {
             val p = blur(src, r)
             p to (if (list.isEmpty()) p else blur(composite(src, list), r))
         }
+        // καθαρά φόντα μόνο όταν τα θέλει η εμφάνιση (dome)
+        if (look != null && look.rimSharp1 > 0f) {
+            val s = withContext(Dispatchers.Default) { if (list.isEmpty()) src else composite(src, list) }
+            sharp = src.asImageBitmap()
+            sharpIcons = if (s === src) sharp else s.asImageBitmap()
+        } else { sharp = null; sharpIcons = null }
         backdrop = plain.asImageBitmap()
         backdropIcons = if (withIcons === plain) backdrop else withIcons.asImageBitmap()
         version++
     }
 
-    fun release() { source = null; backdrop = null; backdropIcons = null }
+    fun release() { source = null; backdrop = null; backdropIcons = null; sharp = null; sharpIcons = null; loadedKey = null }
 
     private fun loadSource(ctx: Context): Bitmap {
         val wm = WallpaperManager.getInstance(ctx)
@@ -199,13 +216,17 @@ object Glass {
         }.getOrNull()
         val sw = bounds?.width() ?: metrics.widthPixels
         val sh = bounds?.height() ?: metrics.heightPixels
-        val w = max(8, sw / 6); val h = max(8, sh / 6)
+        density = metrics.density
+        // οι εμφανίσεις του Charles δείχνουν το φόντο καθαρό (crystal, prism) → διπλή ανάλυση
+        val div = if (charles != null) 3 else 6
+        val w = max(8, sw / div); val h = max(8, sh / div)
         scale = w.toFloat() / sw
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        // κορεσμός 180%: το χρώμα μένει ζωντανό μετά το θόλωμα
+        // κορεσμός 180%: το χρώμα μένει ζωντανό μετά το θόλωμα (οι εμφανίσεις του Charles: αληθινά χρώματα)
+        val sat = if (charles != null) 1f else 1.8f
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.8f) })
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat) })
         }
         val d: Drawable? = runCatching { wm.drawable }.getOrNull()
         realWallpaper = d != null
@@ -351,6 +372,164 @@ half4 main(float2 xy) {
 }
 
 /**
+ * Οι 4 εμφανίσεις του charles-liquid-glass (Charles Liu, MIT — github.com/LemonFace0309/charles-skills).
+ * Τιμές μετρημένες καρέ-καρέ. Μήκη σε «μονάδες»: το πλακίδιο είναι 608.56 μονάδες, οπότε η εμφάνιση κρατάει σε κάθε μέγεθος.
+ * Εδώ μία μονάδα = κοντή πλευρά της επιφάνειας / 608.56 (με ταβάνι, ώστε το συρτάρι να μη λυγίζει σαν φακός).
+ */
+class CharlesLook(
+    val label: String,
+    /** τι κάνει, μία γραμμή για τις ρυθμίσεις */
+    val about: String,
+    val aimCentre: Boolean, val bevel: Float, val refract: Float, val curve: Float,
+    val disperse: FloatArray, val tint: Float, val tintTone: Float,
+    /** angle (μοίρες, 0 = δεξιά, 90 = κάτω), gain, reach, curve, lift */
+    val light: FloatArray,
+    /** width, soft, alpha, sideNarrow, sideDim, faceWide, faceAngle */
+    val rim: FloatArray,
+    /** [dx, dy, sigma, alpha] ×2 (εσωτερικές φωτεινές «χείλες») */
+    val lips: FloatArray,
+    val rimSharp0: Float = 0f, val rimSharp1: Float = 0f,
+    /** προεπιλογή του ρυθμιστικού «Θόλωμα» (0..100 → 0..30dp) */
+    val frostDefault: Int,
+)
+
+private val LIGHT_STD = floatArrayOf(31f, 0.0533f, 110.2f, 2.09f, 0.0007f)
+private val RIM_STD = floatArrayOf(4.85f, 0.79f, 1f, 0.096f, 0.023f, 0f, 0f)
+private val LIP_STD = floatArrayOf(0f, -11.88f, 7.77f, 0.551f, 0f, 5.36f, 4.62f, 0.903f)
+
+val CHARLES_LOOKS: Map<String, CharlesLook> = linkedMapOf(
+    "prism" to CharlesLook(
+        "Prism", "Το κέντρο καθαρό, οι άκρες λυγίζουν προς τα μέσα σε ουράνιο τόξο. Για εντυπωσιακό γυαλί.",
+        aimCentre = true, bevel = 195.7f, refract = 197.6f, curve = 3.593f,
+        disperse = floatArrayOf(1.094f, 1f, 0.9055f), tint = 0.0054f, tintTone = 0f,
+        light = floatArrayOf(-60.2f, 0.0148f, 188.7f, 1.22f, 0.0015f),
+        rim = floatArrayOf(1.89f, 0.83f, 0.885f, 0f, 0f, 0.9f, -90f),
+        lips = FloatArray(8), frostDefault = 2,
+    ),
+    "dome" to CharlesLook(
+        "Dome", "Βαρύ θόλωμα στη μέση, καθαρό λυγισμένο χείλος. Χοντρό, μαλακό γυαλί.",
+        aimCentre = false, bevel = 116.5f, refract = 121.1f, curve = 3.53f,
+        disperse = floatArrayOf(1f, 1f, 1f), tint = 0.059f, tintTone = 1f,
+        light = LIGHT_STD, rim = RIM_STD, lips = LIP_STD, rimSharp0 = 0.35f, rimSharp1 = 0.65f, frostDefault = 35,
+    ),
+    "crystal" to CharlesLook(
+        "Crystal", "Το 62% στη μέση ακριβώς καθαρό, λυγίζει μόνο το χείλος. Ό,τι είναι από κάτω διαβάζεται.",
+        aimCentre = false, bevel = 116.5f, refract = 121.1f, curve = 3.53f,
+        disperse = floatArrayOf(1.0078f, 1f, 0.992f), tint = 0.059f, tintTone = 1f,
+        light = LIGHT_STD, rim = RIM_STD, lips = LIP_STD, frostDefault = 0,
+    ),
+    "frost" to CharlesLook(
+        "Frost", "Ομοιόμορφο θόλωμα χωρίς λύγισμα. Το πιο ευανάγνωστο για κείμενο και κουμπιά πάνω στο γυαλί.",
+        aimCentre = false, bevel = 116.5f, refract = 0f, curve = 3.53f,
+        disperse = floatArrayOf(1f, 1f, 1f), tint = 0.059f, tintTone = 1f,
+        light = floatArrayOf(31f, 0.05f, 165f, 1.9f, 0.002f), rim = RIM_STD, lips = LIP_STD, frostDefault = 15,
+    ),
+)
+
+const val CHARLES_SHADER = """
+uniform shader img;
+uniform shader sharp;
+uniform float2 size;
+uniform float3 hx;
+uniform float3 hy;
+uniform float3 hz;
+uniform float k;
+uniform float radius;
+uniform float mode;
+uniform float2 q0;
+uniform float2 q1;
+uniform float2 q2;
+uniform float2 q3;
+uniform float2 q4;
+uniform float hw;
+uniform float unit;
+uniform float bevel;
+uniform float refr;
+uniform float curve;
+uniform float aimC;
+uniform float3 disp;
+uniform float2 rimSharp;
+uniform float lookTint;
+uniform float tintTone;
+uniform float4 light;
+uniform float2 lightDir;
+uniform float2 rimW;
+uniform float rimSoft;
+uniform float2 rimSide;
+uniform float4 rim2;
+uniform float4 lipA;
+uniform float4 lipB;
+uniform half4 tint;
+float sdRR(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float seg(float2 p, float2 a, float2 b) {
+    float2 pa = p - a; float2 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+float sdf(float2 xy) {
+    if (mode > 0.5) {
+        float d = min(min(seg(xy, q0, q1), seg(xy, q1, q2)), min(seg(xy, q2, q3), seg(xy, q3, q4)));
+        return d - hw;
+    }
+    float2 c = size * 0.5;
+    return sdRR(xy - c, c, radius);
+}
+float2 toScreen(float2 p) {
+    float3 q = float3(p / size, 1.0);
+    return float2(dot(hx, q), dot(hy, q)) / dot(hz, q);
+}
+half3 softAt(float2 p) { return img.eval(toScreen(p) * k).rgb; }
+half3 sharpAt(float2 p) { return sharp.eval(toScreen(p) * k).rgb; }
+float lip(float2 xy, float4 L) {
+    if (L.w <= 0.0) return 0.0;
+    float s2 = sdf(xy - L.xy * unit);
+    float w = max(L.z * unit * 1.5, 0.5);
+    float m = 1.0 - smoothstep(-w, w, s2);   // η σιλουέτα μετατοπισμένη και θολή
+    return L.w * (1.0 - m);
+}
+half4 main(float2 xy) {
+    float sd = sdf(xy);
+    float2 g = float2(sdf(xy + float2(1.0, 0.0)) - sdf(xy - float2(1.0, 0.0)),
+                      sdf(xy + float2(0.0, 1.0)) - sdf(xy - float2(0.0, 1.0)));
+    float2 n = normalize(g + float2(1e-5, 1e-5));
+    float e = max(-sd, 0.0) / unit;
+    // διάθλαση: κοιτάζει πιο μέσα, όσο πιο κοντά στο χείλος, κατά refr * (1 - e/bevel)^curve
+    float t = clamp(1.0 - e / bevel, 0.0, 1.0);
+    float kk = refr * pow(t, curve) * unit;
+    float2 aim = n;
+    if (aimC > 0.5 && mode < 0.5) {
+        float m = min(size.x, size.y) * 0.5;
+        float2 v = xy - clamp(xy, float2(m), size - float2(m));
+        float lv = length(v);
+        if (lv > 1e-3) aim = v / lv;
+    }
+    float2 o = aim * kk;
+    half3 col = half3(softAt(xy - o * disp.r).r, softAt(xy - o * disp.g).g, softAt(xy - o * disp.b).b);
+    if (rimSharp.y > 0.0) {
+        half3 s = half3(sharpAt(xy - o * disp.r).r, sharpAt(xy - o * disp.g).g, sharpAt(xy - o * disp.b).b);
+        col = mix(col, s, half(smoothstep(rimSharp.x, rimSharp.y, t)));
+    }
+    // το φως της λοξότμησης, πριν την απόχρωση
+    float bev = pow(clamp(1.0 - e / light.y, 0.0, 1.0), light.z);
+    col = clamp(col + half3(light.x * bev * dot(n, lightDir) + light.w * bev), 0.0, 1.0);
+    col = mix(col, half3(tintTone), half(lookTint));
+    // του Crator: σκουρότητα / χρώμα του στοιχείου, για να διαβάζονται τα γράμματα
+    col = mix(col, tint.rgb, tint.a);
+    col = mix(col, half3(1.0), half(clamp(lip(xy, lipA) + lip(xy, lipB), 0.0, 1.0)));
+    // το χείλος: λευκή γραμμή, πιο στενή και πιο γκρι στα πλάγια
+    float nx4 = n.x * n.x; nx4 *= nx4;
+    float facing = dot(n, rim2.zw);
+    float rw = rimW.x * (1.0 - rimSide.x * nx4) * (1.0 + rim2.x * max(facing, 0.0));
+    float core = clamp((rw - e) / (2.0 * rimSoft) + 0.5, 0.0, 1.0) * rimW.y;
+    col = mix(col, half3(1.0 - rimSide.y * nx4), half(core));
+    return half4(col, 1.0);
+}
+"""
+
+/**
  * Πλαίσιο σελίδας: μέσα σε μια σελίδα που περιστρέφεται/ζουμάρει (εφέ αλλαγής σελίδας) η θέση στο παράθυρο
  * «τρελαίνεται» και το γυαλί έδειχνε μαύρες λάμψεις. Μετράμε λοιπόν τη θέση ΜΕΣΑ στη σελίδα (χωρίς το εφέ)
  * και προσθέτουμε μόνο την οριζόντια μετατόπιση της σελίδας.
@@ -369,6 +548,8 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
     val frame = LocalGlassFrame.current
     val seesIcons = LocalGlassSeesIcons.current
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(Glass.SHADER) }.getOrNull() else null }
+    val cshader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(CHARLES_SHADER) }.getOrNull() else null }
+    val sharpHolder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader] για το καθαρό φόντο
     val holder = remember { arrayOfNulls<Any>(2) } // [ImageBitmap, BitmapShader]
     this
         .onPlaced { coords[0] = it }
@@ -401,7 +582,65 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                     // γενικό σχήμα (π.χ. squircle φακέλου): ΟΧΙ κύκλος — αλλιώς φαινόταν κυκλική «σκιά» στις γωνίες
                     else -> minOf(size.width, size.height) * 0.3f
                 }.coerceAtMost(minOf(size.width, size.height) / 2f)
-                if (shader != null) {
+                val look = Glass.charles
+                if (look != null && cshader != null) {
+                    // ---- οι εμφανίσεις του Charles: prism / dome / crystal / frost ----
+                    val sh = cshader
+                    if (holder[0] !== bmp) {
+                        holder[0] = bmp
+                        holder[1] = BitmapShader(bmp.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    }
+                    sh.setInputShader("img", holder[1] as BitmapShader)
+                    val sb = (if (seesIcons && Glass.iconsLive) (Glass.sharpIcons ?: Glass.sharp) else Glass.sharp) ?: bmp
+                    if (sharpHolder[0] !== sb) {
+                        sharpHolder[0] = sb
+                        sharpHolder[1] = BitmapShader(sb.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    }
+                    sh.setInputShader("sharp", sharpHolder[1] as BitmapShader)
+                    sh.setFloatUniform("size", size.width, size.height)
+                    val h = mine?.let { c ->
+                        runCatching {
+                            val p0 = c.localToWindow(Offset.Zero); val p1 = c.localToWindow(Offset(size.width, 0f))
+                            val p2 = c.localToWindow(Offset(size.width, size.height)); val p3 = c.localToWindow(Offset(0f, size.height))
+                            squareToQuad(p0, p1, p2, p3)
+                        }.getOrNull()
+                    } ?: floatArrayOf(size.width, 0f, pos.x, 0f, size.height, pos.y, 0f, 0f, 1f)
+                    sh.setFloatUniform("hx", h[0], h[1], h[2])
+                    sh.setFloatUniform("hy", h[3], h[4], h[5])
+                    sh.setFloatUniform("hz", h[6], h[7], h[8])
+                    sh.setFloatUniform("k", Glass.scale)
+                    sh.setFloatUniform("radius", radius)
+                    val cap = capsule?.takeIf { it.size >= 11 }
+                    sh.setFloatUniform("mode", if (cap != null) 1f else 0f)
+                    val q = cap ?: FloatArray(11)
+                    for (i in 0 until 5) sh.setFloatUniform("q$i", q[i * 2], q[i * 2 + 1])
+                    sh.setFloatUniform("hw", q[10])
+                    // μία μονάδα = κοντή πλευρά / 608.56· ταβάνι 150dp ώστε τα μεγάλα πάνελ να μη γίνονται φακός
+                    val thick = if (cap != null) cap[10] * 2f else minOf(size.width, size.height)
+                    val unit = minOf(thick, 150.dp.toPx()) / 608.56f
+                    sh.setFloatUniform("unit", unit)
+                    sh.setFloatUniform("bevel", look.bevel)
+                    // ρυθμιστικό διάθλασης: 50% = η μετρημένη τιμή, 0..200%
+                    sh.setFloatUniform("refr", look.refract * Glass.refraction * 2f)
+                    sh.setFloatUniform("curve", look.curve)
+                    sh.setFloatUniform("aimC", if (look.aimCentre) 1f else 0f)
+                    sh.setFloatUniform("disp", look.disperse[0], look.disperse[1], look.disperse[2])
+                    sh.setFloatUniform("rimSharp", look.rimSharp0, look.rimSharp1)
+                    sh.setFloatUniform("lookTint", look.tint)
+                    sh.setFloatUniform("tintTone", look.tintTone)
+                    val la = Math.toRadians(look.light[0].toDouble())
+                    sh.setFloatUniform("light", look.light[1], look.light[2], look.light[3], look.light[4])
+                    sh.setFloatUniform("lightDir", kotlin.math.cos(la).toFloat(), kotlin.math.sin(la).toFloat())
+                    sh.setFloatUniform("rimW", look.rim[0], look.rim[2])
+                    sh.setFloatUniform("rimSoft", look.rim[1])
+                    sh.setFloatUniform("rimSide", look.rim[3], look.rim[4])
+                    val fa = Math.toRadians(look.rim[6].toDouble())
+                    sh.setFloatUniform("rim2", look.rim[5], 0f, kotlin.math.cos(fa).toFloat(), kotlin.math.sin(fa).toFloat())
+                    sh.setFloatUniform("lipA", look.lips[0], look.lips[1], look.lips[2], look.lips[3])
+                    sh.setFloatUniform("lipB", look.lips[4], look.lips[5], look.lips[6], look.lips[7])
+                    sh.setFloatUniform("tint", base.red * a, base.green * a, base.blue * a, a)
+                    drawOutline(outline, ShaderBrush(sh))
+                } else if (shader != null) {
                     if (holder[0] !== bmp) {
                         holder[0] = bmp
                         holder[1] = BitmapShader(bmp.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -449,7 +688,8 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
                 }
             } else drawOutline(outline, base.copy(alpha = (a + 0.25f).coerceAtMost(0.92f)))
             // λεπτή ακμή 1px (φωτεινή πάνω, σβήνει κάτω)
-            if (edge) drawOutline(
+            // οι εμφανίσεις του Charles έχουν δικό τους χείλος
+            if (edge && (Glass.charles == null || cshader == null)) drawOutline(
                 outline,
                 Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))),
                 style = Stroke(1.dp.toPx())

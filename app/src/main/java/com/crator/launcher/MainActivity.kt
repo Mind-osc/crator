@@ -57,8 +57,11 @@ class MainActivity : ComponentActivity() {
                     val first = remember { booleanArrayOf(true) }
                     LaunchedEffect(prefs.iconPack, prefs.iconShape == IconShape.Original, prefs.themedIcons) { if (first[0]) first[0] = false else repo.load() }
                     // Liquid glass: ρυθμίσεις → Glass
-                    LaunchedEffect(prefs.glassOn, prefs.glassFrost, prefs.glassDark, prefs.glassRefract, prefs.glassLight) {
+                    LaunchedEffect(prefs.glassOn, prefs.glassFrost, prefs.glassDark, prefs.glassRefract, prefs.glassLight, prefs.glassLook) {
                         Glass.light = prefs.glassLight
+                        // άλλη εμφάνιση → άλλη ανάλυση/κορεσμός του φόντου: νέα ανάγνωση της ταπετσαρίας
+                        val lookChanged = prefs.glassLook != Glass.look
+                        Glass.look = prefs.glassLook
                         Glass.dark = prefs.glassDark / 100f
                         Glass.refraction = prefs.glassRefract / 100f
                         val f = prefs.glassFrost / 100f
@@ -69,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         when {
                             !prefs.glassOn -> Glass.release()
                             !was || Glass.backdrop == null -> Glass.reload(this@MainActivity)
+                            lookChanged -> Glass.reload(this@MainActivity, force = true)
                             frostChanged -> Glass.rebuild()
                         }
                     }

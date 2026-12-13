@@ -237,6 +237,8 @@ class Prefs(private val context: Context) {
     var glassRefract by int("glass_refract", 60)
     /** Τόνος γυαλιού: false = σκούρο, true = λευκό */
     var glassLight by bool("glass_light", false)
+    /** Εμφάνιση γυαλιού: classic (Crator) ή prism / dome / crystal / frost (charles-liquid-glass) */
+    var glassLook by str("glass_look", "classic")
     /** κρ-κρ-κρ (δόνηση/ήχος) όσο γυρνάς προς το ταμπλό */
     var dashTickHaptic by bool("dash_tick_haptic", true)
     var dashTickSound by bool("dash_tick_sound", true)

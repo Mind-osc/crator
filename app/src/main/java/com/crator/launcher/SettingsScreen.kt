@@ -462,7 +462,19 @@ private fun GlassSection(activity: MainActivity, p: Prefs) {
     Group("Γυαλί")
     SwitchPref("Liquid glass σε όλο το περιβάλλον", p.glassOn, "Κάρτες, μενού, συρτάρι, dock, φάκελοι: θολή ταπετσαρία με ζωντανό χρώμα και φωτεινή ακμή") { p.glassOn = it }
     if (p.glassOn) {
-        ChoicePref("Στυλ", listOf("dark", "frost", "clear"),
+        // Εμφάνιση: το γυαλί του Crator ή οι 4 του charles-liquid-glass
+        ChoicePref("Εμφάνιση", listOf("classic") + CHARLES_LOOKS.keys, p.glassLook,
+            { CHARLES_LOOKS[it]?.label ?: "Crator" }) {
+            p.glassLook = it
+            val look = CHARLES_LOOKS[it]
+            if (look != null) { p.glassFrost = look.frostDefault; p.glassRefract = 50 }
+            else { p.glassFrost = 55; p.glassRefract = 60 }
+        }
+        Text(
+            CHARLES_LOOKS[p.glassLook]?.about ?: "Το γυαλί του Crator: θολή ταπετσαρία με ζωντανό χρώμα και διάθλαση στις άκρες.",
+            color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        if (p.glassLook == "classic") ChoicePref("Στυλ", listOf("dark", "frost", "clear"),
             when { p.glassDark >= 60 -> "dark"; p.glassFrost >= 70 -> "frost"; p.glassDark <= 25 && p.glassFrost <= 35 -> "clear"; else -> "" },
             { when (it) { "dark" -> "Σκούρο"; "frost" -> "Frosted"; else -> "Καθαρό" } }) {
             when (it) {
@@ -476,6 +488,10 @@ private fun GlassSection(activity: MainActivity, p: Prefs) {
         SliderPref("Θόλωμα (frosted)", p.glassFrost, 0..100, "%") { p.glassFrost = it }
         SliderPref(if (p.glassLight) "Λευκότητα" else "Σκουρότητα", p.glassDark, 0..100, "%") { p.glassDark = it }
         SliderPref("Διάθλαση στις άκρες", p.glassRefract, 0..100, "%") { p.glassRefract = it }
+        if (CHARLES_LOOKS[p.glassLook] != null) Text(
+            "Θόλωμα και διάθλαση ξεκινούν από τις μετρημένες τιμές της εμφάνισης (διάθλαση 50% = ακριβώς όπως το πρωτότυπο). Άλλαξέ τες ελεύθερα· διαλέγοντας ξανά την εμφάνιση γυρνάνε στις αρχικές.",
+            color = Smoke.mist, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
         if (!Glass.realWallpaper) {
             Text(
                 "Για να φαίνεται η πραγματική ταπετσαρία μέσα στο γυαλί, το Android ζητάει πρόσβαση σε αρχεία. Χωρίς αυτήν, το γυαλί παίρνει τα χρώματα της ταπετσαρίας.",
