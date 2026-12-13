@@ -483,7 +483,6 @@ private fun GlassSection(activity: MainActivity, p: Prefs) {
                 else -> { p.glassDark = 15; p.glassFrost = 25; p.glassRefract = 80 }
             }
         }
-        SwitchPref("Ανοιχτός φάκελος: Frost + Prism", p.glassFolderMix, "Στο συρτάρι: θόλωμα στη μέση, λύγισμα με ουράνιο τόξο στις άκρες") { p.glassFolderMix = it }
         ChoicePref("Τόνος", listOf("dark", "light"), if (p.glassLight) "light" else "dark",
             { if (it == "light") "Λευκό" else "Σκούρο" }) { p.glassLight = it == "light" }
         SliderPref("Θόλωμα (frosted)", p.glassFrost, 0..100, "%") { p.glassFrost = it }

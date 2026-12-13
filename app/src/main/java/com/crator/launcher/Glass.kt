@@ -93,9 +93,6 @@ object Glass {
         private set
     var sharpIcons by mutableStateOf<ImageBitmap?>(null)
         private set
-    /** σταθερό frost (≈7.5dp), ανεξάρτητο από το ρυθμιστικό: η μέση του ανοιχτού φακέλου */
-    var frosted by mutableStateOf<ImageBitmap?>(null)
-        private set
     private var density = 3f
 
     private var source: Bitmap? = null // ταπετσαρία σε μικρό μέγεθος, με κορεσμό, χωρίς θόλωμα
@@ -204,14 +201,13 @@ object Glass {
             val s = withContext(Dispatchers.Default) { if (list.isEmpty()) src else composite(src, list) }
             sharpIcons = if (s === src) sharp else s.asImageBitmap()
         } else sharpIcons = null
-        val rf = (0.25f * 30f * density * scale).roundToInt()
-        frosted = (if (rf == r) plain else withContext(Dispatchers.Default) { blur(src, rf) }).asImageBitmap()
+
         backdrop = plain.asImageBitmap()
         backdropIcons = if (withIcons === plain) backdrop else withIcons.asImageBitmap()
         version++
     }
 
-    fun release() { source = null; backdrop = null; backdropIcons = null; sharp = null; sharpIcons = null; frosted = null; loadedKey = null }
+    fun release() { source = null; backdrop = null; backdropIcons = null; sharp = null; sharpIcons = null; loadedKey = null }
 
     private fun loadSource(ctx: Context): Bitmap {
         val wm = WallpaperManager.getInstance(ctx)
@@ -431,19 +427,6 @@ val CHARLES_LOOKS: Map<String, CharlesLook> = linkedMapOf(
     ),
 )
 
-/**
- * Ανοιχτός φάκελος: frost στη μέση, prism στις άκρες. Η γεωμετρία και το ουράνιο τόξο του prism, πάνω σε σταθερό
- * frost· το χείλος δείχνει το φόντο καθαρό (όπως στο dome), ώστε το ουράνιο τόξο να μη θολώνει.
- */
-val FOLDER_LOOK = CharlesLook(
-    "Frost + Prism", "Θόλωμα στη μέση, λύγισμα με ουράνιο τόξο στις άκρες.",
-    aimCentre = true, bevel = 195.7f, refract = 197.6f, curve = 3.593f,
-    disperse = floatArrayOf(1.094f, 1f, 0.9055f), tint = 0.059f, tintTone = 1f,
-    light = floatArrayOf(-60.2f, 0.0148f, 188.7f, 1.22f, 0.0015f),
-    rim = floatArrayOf(1.89f, 0.83f, 0f, 0f, 0f, 0.9f, -90f),
-    lips = FloatArray(8), rimSharp0 = 0.35f, rimSharp1 = 0.65f, frostDefault = 25,
-)
-
 const val CHARLES_SHADER = """
 uniform shader img;
 uniform shader sharp;
@@ -576,8 +559,7 @@ fun Modifier.liquidGlass(shape: Shape, tint: Color = Color.Black, tintAlpha: Flo
         .onGloballyPositioned { posState.value = it.positionInWindow() }
         .drawBehind {
             // μόνο το dock και τα γυάλινα της ίδιας σελίδας «βλέπουν» τα εικονίδια, και μόνο όταν η σελίδα είναι ακίνητη
-            val bmp = if (override != null) (Glass.frosted ?: Glass.backdrop)
-                else if (seesIcons && Glass.iconsLive) (Glass.backdropIcons ?: Glass.backdrop) else Glass.backdrop
+            val bmp = if (seesIcons && Glass.iconsLive) (Glass.backdropIcons ?: Glass.backdrop) else Glass.backdrop
             Glass.version // ξαναζωγραφίζει όταν αλλάζει το θόλωμα
             Glass.motion // ...και σε κάθε καρέ που κινείται η σελίδα
             posState.value
